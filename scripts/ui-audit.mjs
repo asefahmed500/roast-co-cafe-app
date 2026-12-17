@@ -2,7 +2,7 @@ import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
 const APP = "http://127.0.0.1:8082";
-const CONSOLE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
+const CONSOLE = process.env.CONSOLE_URL ?? "http://127.0.0.1:3200";
 const OUT = "test-results/ui-audit";
 mkdirSync(OUT, { recursive: true });
 

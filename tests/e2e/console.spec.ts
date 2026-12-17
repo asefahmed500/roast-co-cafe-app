@@ -40,6 +40,12 @@ test.describe("team console", () => {
     await page.getByRole("link", { name: "Kitchen" }).first().click();
     await expect(page.getByText("New tickets")).toBeVisible();
 
+    // The new-order chime can be toggled (audio itself needs a user gesture).
+    const sound = page.getByRole("button", { name: /Sound (on|off)/ });
+    const before = await sound.getAttribute("aria-pressed");
+    await sound.click();
+    await expect(sound).not.toHaveAttribute("aria-pressed", before ?? "false");
+
     const ticket = page
       .getByText(`#${orderNumber}`)
       .first()

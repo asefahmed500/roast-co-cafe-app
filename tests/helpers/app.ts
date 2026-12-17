@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 export const APP_URL = process.env.APP_URL ?? "http://127.0.0.1:8082";
-export const CONSOLE_URL = process.env.CONSOLE_URL ?? "http://127.0.0.1:3100";
+export const CONSOLE_URL = process.env.CONSOLE_URL ?? "http://127.0.0.1:3200";
 export const API_URL = process.env.API_URL ?? "http://127.0.0.1:8787";
 
 export const ACCOUNTS = {

@@ -7,14 +7,18 @@ import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
 import { EmptyView, ErrorView, LoadingView, PrimaryButton, Screen, TopBar, cardShadow } from "@/components/kit";
 import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/context/auth";
 import { shortDate, STATUS_LABEL, taka } from "@/lib/format";
 import type { OrderDTO } from "../../shared/types";
 
 export default function OrderHistoryRoute() {
+  const { ready } = useAuth();
   const [orders, setOrders] = useState<OrderDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Wait for the stored session to be restored before calling the API.
+    if (!ready) return;
     let cancelled = false;
     api
       .orders()
@@ -27,7 +31,7 @@ export default function OrderHistoryRoute() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ready]);
 
   return (
     <Screen>

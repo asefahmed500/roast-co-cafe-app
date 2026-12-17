@@ -16,6 +16,7 @@ import {
 import { Icon } from "@/components/icons";
 import { Illustration } from "@/components/illustrations";
 import { useCatalog } from "@/context/catalog";
+import { useAuth } from "@/context/auth";
 import { api, errorMessage } from "@/lib/api";
 import { clockTime, STATUS_HINT, STATUS_LABEL, taka } from "@/lib/format";
 import type { OrderDTO, OrderStatus } from "../../../shared/types";
@@ -29,6 +30,7 @@ const PROGRESS: Record<string, number> = { received: 0.18, brewing: 0.5, ready: 
 export default function OrderTrackingRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { item } = useCatalog();
+  const { ready } = useAuth();
   const [order, setOrder] = useState<OrderDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -36,6 +38,8 @@ export default function OrderTrackingRoute() {
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Wait for the stored session to be restored before calling the API.
+    if (!ready) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -54,7 +58,7 @@ export default function OrderTrackingRoute() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [id]);
+  }, [id, ready]);
 
   if (error && !order) return <ErrorView message={error} onRetry={() => router.replace("/order-history")} />;
   if (!order) return <LoadingView label="Finding your order…" />;
