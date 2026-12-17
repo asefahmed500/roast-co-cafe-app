@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
-import { createMiddleware } from "hono/factory";
 import type {
   AuthResponse,
   CafeDTO,
@@ -11,17 +10,19 @@ import type {
   MenuItemDTO,
   OrderDTO,
   PromoDTO,
-  UserDTO,
+  ScannedTableDTO,
 } from "../../shared/types";
 import { createOrderSchema, loginSchema, cartSchema, registerSchema } from "../../shared/validation";
-import { bearerToken, createSession, destroySession, hashPassword, userFromToken, verifyPassword } from "./lib/auth";
+import { bearerToken, createSession, destroySession, hashPassword, verifyPassword } from "./lib/auth";
 import { all, first, run, type MenuRow, type OrderRow, type UserRow } from "./lib/db";
+import { toMenuDTO, toUserDTO } from "./lib/dto";
 import { ApiError, errors, parseOrThrow } from "./lib/errors";
 import { createOrder, normalizeCartLines, toOrderDTO } from "./lib/orders";
 import { allow } from "./lib/rate-limit";
-
-type Variables = { user: UserRow | null };
-type AppEnv = { Bindings: CloudflareBindings; Variables: Variables };
+import { clientIp, jsonBody, requireAuth, type AppEnv } from "./lib/request";
+import adminMenuRoutes from "./routes/admin";
+import staffRoutes from "./routes/staff";
+import posRoutes from "./routes/pos";
 
 const app = new Hono<AppEnv>();
 
@@ -31,40 +32,6 @@ const DEMO_CART: CartLineInput[] = [
   { id: "caramel-latte", qty: 2, note: "M · Whole milk", options: { size: "M", milk: "Whole" } },
   { id: "butter-croissant", qty: 1, note: "Warmed", options: { size: "M", milk: "Whole" } },
 ];
-
-const toUserDTO = (user: UserRow): UserDTO => ({
-  id: user.id,
-  email: user.email,
-  name: user.name,
-  points: user.points,
-  tier: user.tier,
-  coffeeStamps: user.coffee_stamps,
-});
-
-const toMenuDTO = (row: MenuRow): MenuItemDTO => ({
-  id: row.id,
-  name: row.name,
-  description: row.description,
-  price: row.price,
-  illustration: row.illustration as MenuItemDTO["illustration"],
-  category: row.category as MenuItemDTO["category"],
-  rating: row.rating,
-  reviews: row.reviews,
-  minutes: row.minutes,
-  tint: row.tint,
-});
-
-const clientIp = (c: { req: { header: (name: string) => string | undefined } }) =>
-  c.req.header("CF-Connecting-IP") ?? c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ?? "unknown";
-
-/** Malformed JSON is a client error, never a 500. */
-async function jsonBody(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    throw errors.badRequest("Malformed JSON body");
-  }
-}
 
 /* ----------------------------- middleware ----------------------------- */
 
@@ -89,21 +56,16 @@ app.use("/api/*", cors({
     const allowed = configured.split(",").map((value: string) => value.trim());
     return origin && allowed.includes(origin) ? origin : (allowed[0] ?? "*");
   },
-  allowHeaders: ["Content-Type", "Authorization", "CF-Connecting-IP"],
-  allowMethods: ["GET", "POST", "PUT", "OPTIONS"],
+  allowHeaders: ["Content-Type", "Authorization", "CF-Connecting-IP", "X-POS-Key"],
+  allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   maxAge: 86_400,
 }));
 
-const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  const token = bearerToken(c.req.header("Authorization"));
-  if (!token) throw errors.unauthorized();
-  const user = await userFromToken(c.env.DB, token);
-  if (!user) throw errors.unauthorized("Your session has expired. Please sign in again.");
-  c.set("user", user);
-  await next();
-});
-
 /* -------------------------------- routes ------------------------------- */
+
+app.get("/", (c) =>
+  c.json({ service: "roast-co-api", status: "ok", health: "/api/health", app: c.env.APP_NAME }),
+);
 
 app.get("/api/health", (c) =>
   c.json({ ok: true, service: "roast-co-api", now: new Date().toISOString() }),
@@ -173,7 +135,7 @@ app.post("/api/auth/demo", async (c) => {
 });
 
 app.get("/api/auth/me", requireAuth, (c) =>
-  c.json<{ user: UserDTO }>({ user: toUserDTO(c.get("user")!) }),
+  c.json<{ user: ReturnType<typeof toUserDTO> }>({ user: toUserDTO(c.get("user")!) }),
 );
 
 app.post("/api/auth/logout", requireAuth, async (c) => {
@@ -220,6 +182,32 @@ app.get("/api/promos/:code", async (c) => {
   return c.json<{ promo: PromoDTO }>({ promo });
 });
 
+/** Public lookup behind a table's QR code. */
+app.get("/api/tables/:qrToken", async (c) => {
+  const row = await first<{
+    id: string;
+    label: string;
+    seats: number;
+    cafe_id: string;
+    cafe_name: string;
+  }>(
+    c.env.DB,
+    `SELECT t.id, t.label, t.seats, t.cafe_id, caf.name AS cafe_name
+       FROM dining_tables t JOIN cafes caf ON caf.id = t.cafe_id
+      WHERE t.qr_token = ? AND t.active = 1`,
+    [c.req.param("qrToken")],
+  );
+  if (!row) throw errors.notFound("This table link is no longer active");
+  const table: ScannedTableDTO = {
+    id: row.id,
+    label: row.label,
+    seats: row.seats,
+    cafeId: row.cafe_id,
+    cafeName: row.cafe_name,
+  };
+  return c.json({ table });
+});
+
 app.get("/api/cart", requireAuth, async (c) => {
   const row = await first<{ data: string; updated_at: string; promo_code: string | null }>(
     c.env.DB,
@@ -262,7 +250,9 @@ app.post("/api/orders", requireAuth, async (c) => {
     );
     if (existing) return c.json<OrderDTO>(toOrderDTO(existing), 200);
   }
-  const order = await createOrder(c.env.DB, c.get("user")!.id, input);
+  const order = await createOrder(c.env.DB, c.get("user")!.id, input, {
+    source: input.tableId ? "qr" : "app",
+  });
   return c.json<OrderDTO>(order, 201);
 });
 
@@ -270,17 +260,31 @@ app.get("/api/orders", requireAuth, async (c) => {
   const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
   const rows = await all<OrderRow>(
     c.env.DB,
-    "SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+    `SELECT o.*, t.label AS table_label FROM orders o
+       LEFT JOIN dining_tables t ON t.id = o.table_id
+      WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT ?`,
     [c.get("user")!.id, limit],
   );
   return c.json<{ orders: OrderDTO[] }>({ orders: rows.map(toOrderDTO) });
 });
 
 app.get("/api/orders/:id", requireAuth, async (c) => {
-  const row = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [c.req.param("id")]);
+  const row = await first<OrderRow>(
+    c.env.DB,
+    `SELECT o.*, t.label AS table_label FROM orders o
+       LEFT JOIN dining_tables t ON t.id = o.table_id
+      WHERE o.id = ?`,
+    [c.req.param("id")],
+  );
   if (!row || row.user_id !== c.get("user")!.id) throw errors.notFound("Order not found");
   return c.json<{ order: OrderDTO }>({ order: toOrderDTO(row) });
 });
+
+/* ------------------------- team & partner routes ------------------------ */
+
+app.route("/api/admin/menu", adminMenuRoutes);
+app.route("/api/staff", staffRoutes);
+app.route("/api/pos", posRoutes);
 
 /* ---------------------------- error handling --------------------------- */
 

@@ -136,14 +136,15 @@ export function RoundButton({
   tone?: "light" | "caramel" | "outline";
 }) {
   const variant = tone === "caramel" ? "secondary" : tone === "outline" ? "outline" : "soft";
+  const dimension = Math.max(size, 40);
   return (
     <IconButton
       name={name}
       onPress={onPress}
       accessibilityLabel={name}
       variant={variant}
-      size={size >= 46 ? "lg" : "md"}
-      style={{ width: size, height: size }}
+      size={dimension >= 46 ? "lg" : "md"}
+      style={{ width: dimension, height: dimension }}
     />
   );
 }
@@ -180,8 +181,8 @@ export function BottomNav({ active, count = 0 }: { active: keyof typeof tabRoute
               style={{ width: 50, height: 44 }}
             />
             {key === "bag" && count > 0 ? (
-              <Box className="absolute -top-1 right-1 bg-caramel rounded-full w-[17px] h-[17px] items-center justify-center">
-                <Text className="text-on-dark text-[10px] font-bold">{count}</Text>
+              <Box className="absolute -top-1 right-1 bg-caramel rounded-full w-[18px] h-[18px] items-center justify-center">
+                <Text className="text-on-dark text-[11px] font-bold">{count}</Text>
               </Box>
             ) : null}
           </Box>
@@ -276,7 +277,7 @@ export function Stepper({
   onChange: (next: number) => void;
   compact?: boolean;
 }) {
-  const size = compact ? 26 : 32;
+  const size = compact ? 30 : 36;
   return (
     <HStack className="items-center gap-3">
       <IconButton
@@ -284,6 +285,7 @@ export function Stepper({
         accessibilityLabel="Decrease quantity"
         variant="outline"
         size="sm"
+        hitSlop={8}
         onPress={() => onChange(value - 1)}
         style={{ width: size, height: size }}
       />
@@ -294,6 +296,7 @@ export function Stepper({
         variant="secondary"
         size="sm"
         disabled={value >= 99}
+        hitSlop={8}
         onPress={() => onChange(value + 1)}
         style={{ width: size, height: size }}
       />
@@ -357,7 +360,7 @@ export function ProductCard({
           size="sm"
           hitSlop={6}
           onPress={onAdd}
-          style={{ width: 30, height: 30 }}
+          style={{ width: 40, height: 40 }}
         />
       </HStack>
     </Box>
@@ -400,7 +403,7 @@ export function MenuRow({
         size="sm"
         hitSlop={6}
         onPress={onAdd}
-        style={{ width: 34, height: 34, marginLeft: 8 }}
+        style={{ width: 40, height: 40, marginLeft: 8 }}
       />
     </Box>
   );

@@ -41,8 +41,8 @@ const VARIANTS: Record<ButtonVariant, GVariant> = {
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: "h-9 px-3.5 rounded-lg",
-  md: "h-10 px-4 rounded-lg",
+  sm: "h-10 px-3.5 rounded-lg",
+  md: "h-11 px-4 rounded-lg",
   lg: "h-12 px-5 rounded-xl",
 };
 
@@ -51,7 +51,7 @@ const TONES: Partial<Record<ButtonVariant, string>> = {
   secondary:
     "bg-caramel border-caramel data-[hover=true]:bg-caramel/90 data-[active=true]:bg-caramel/90",
   outline: "bg-card",
-  link: "px-0",
+  link: "px-1.5",
 };
 
 function webA11y(disabled: boolean, busy: boolean) {
@@ -115,7 +115,7 @@ export function Button({
       {...a11yState(selected ?? false, { disabled: isDisabled, busy: loading })}
       {...webA11y(isDisabled, loading)}
       isDisabled={isDisabled}
-      hitSlop={hitSlop}
+      hitSlop={hitSlop ?? 4}
       onPress={onPress}
       variant={VARIANTS[variant]}
       size={size === "sm" ? "sm" : size === "lg" ? "lg" : "default"}
@@ -217,7 +217,7 @@ export function IconButton({
     "web:cursor-pointer items-center justify-center",
     ICON_TONES[variant],
     active ? "bg-caramel-tint border-caramel" : "",
-    size === "sm" ? "h-9 w-9" : size === "lg" ? "h-12 w-12" : "h-10 w-10",
+    size === "sm" ? "h-10 w-10" : size === "lg" ? "h-12 w-12" : "h-11 w-11",
     className,
   ]
     .filter(Boolean)
@@ -231,7 +231,7 @@ export function IconButton({
       {...a11yState(active, { disabled })}
       {...webA11y(disabled, false)}
       isDisabled={disabled}
-      hitSlop={hitSlop}
+      hitSlop={hitSlop ?? 4}
       onPress={onPress}
       variant="ghost"
       className={classes}

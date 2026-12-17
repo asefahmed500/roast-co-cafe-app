@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box } from "@/components/ui/box";
 import { ScrollView } from "@/components/ui/scroll-view";
 import { Text } from "@/components/typography";
@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { StatusLine, TopBar, Pill, PrimaryButton, EmptyView, FormMessage, IconButton, PressableSurface, a11yState } from "@/components/kit";
 import { Icon, type IconName } from "@/components/icons";
 import { useCafe } from "@/context/cafe";
+import { useTable } from "@/context/table";
 import { api, errorMessage } from "@/lib/api";
 import { useCart } from "@/store/cart";
 
@@ -25,7 +26,13 @@ export function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const idempotencyKey = useRef(crypto.randomUUID());
   const { selectedCafe } = useCafe();
+  const { table } = useTable();
   const { lines, total, promoCode, clear } = useCart();
+
+  // A scanned table means dine-in by default; the customer can still switch.
+  useEffect(() => {
+    if (table) setMode("dine");
+  }, [table]);
 
   const placeOrder = async () => {
     if (lines.length === 0) return;
@@ -39,6 +46,7 @@ export function CheckoutScreen() {
         timeSlot: slots[time],
         promoCode: promoCode ?? undefined,
         idempotencyKey: idempotencyKey.current,
+        tableId: mode === "dine" && table ? table.id : undefined,
         items: lines.map(({ id, qty, note, options }) => ({ id, qty, note, options })),
       });
       clear();
@@ -70,6 +78,18 @@ export function CheckoutScreen() {
           <Pill label="Pickup" active={mode === "pickup"} onPress={() => setMode("pickup")} className="shadow-none" />
           <Pill label="Dine-in" active={mode === "dine"} onPress={() => setMode("dine")} className="bg-transparent border-0 shadow-none" />
         </Box>
+
+        {table ? (
+          <Box className="bg-card rounded-[16px] flex-row items-center gap-2 px-3.5 py-2.5 mt-3 border border-line">
+            <Icon name="pin" size={16} className="text-caramel" />
+            <Text className="text-[12.5px] font-semibold text-ink">
+              {table.label} · {table.cafeName}
+            </Text>
+            <Text className="text-[11.5px] text-muted ml-auto">
+              {mode === "dine" ? "Order goes to your table" : "Pickup ignores this table"}
+            </Text>
+          </Box>
+        ) : null}
 
         <Box className="bg-card rounded-[20px] flex-row items-center px-3.5 py-3 mt-3">
           <Box className="w-10 h-10 rounded-full bg-caramel-tint items-center justify-center">

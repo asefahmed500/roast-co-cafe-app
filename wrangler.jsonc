@@ -8,7 +8,11 @@
     "APP_NAME": "Roast & Co.",
     "SESSION_TTL_DAYS": "7",
     "ALLOWED_ORIGIN": "*",
-    "DEMO_ENABLED": "true"
+    "DEMO_ENABLED": "true",
+    // Set POS_API_KEY with `wrangler secret put` before connecting a POS.
+    // WEB_APP_URL is the customer web app origin used in table QR codes.
+    "POS_API_KEY": "",
+    "WEB_APP_URL": "http://127.0.0.1:8082"
   },
   "observability": {
     "enabled": true,

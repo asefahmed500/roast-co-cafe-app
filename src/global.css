@@ -83,3 +83,17 @@
   --color-dots: rgb(var(--dots));
   --color-segment: rgb(var(--segment));
 }
+
+/* Fill the whole viewport with the app's own surface so the web build reads
+   like the native app on any screen size, instead of a phone column on white. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: rgb(var(--background));
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}

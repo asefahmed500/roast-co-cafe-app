@@ -28,7 +28,7 @@ type CartContextValue = {
   promoPercent: number;
   isReady: boolean;
   addItem: (line: Omit<CartLine, "qty">, qty?: number) => void;
-  setQty: (id: string, qty: number) => void;
+  setQty: (line: CartLine, qty: number) => void;
   clear: () => void;
   hydrate: (lines: CartLineInput[]) => void;
   applyPromo: (code: string) => Promise<boolean>;
@@ -39,6 +39,15 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 const toInputs = (lines: CartLine[]): CartLineInput[] =>
   lines.map(({ id, qty, note, options }) => ({ id, qty, note, options }));
+
+/** Stable list key: the same item with different options is a different line. */
+export const cartLineKey = (line: Pick<CartLine, "id" | "note" | "options">): string =>
+  [line.id, line.note, line.options?.size ?? "", line.options?.milk ?? ""].join("|");
+
+const sameLine = (
+  a: Pick<CartLine, "id" | "note" | "options">,
+  b: Pick<CartLine, "id" | "note" | "options">,
+): boolean => cartLineKey(a) === cartLineKey(b);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -71,19 +80,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addItem = useCallback((line: Omit<CartLine, "qty">, qty = 1) => {
     dirtyRef.current = true;
     const current = linesRef.current;
-    const existing = current.find((item) => item.id === line.id && item.note === line.note);
+    const existing = current.find((item) => sameLine(item, line));
     const next = existing
       ? current.map((item) => item === existing ? { ...item, qty: item.qty + qty } : item)
       : [...current, { ...line, qty }];
     commit(next);
   }, [commit]);
 
-  const setQty = useCallback((id: string, qty: number) => {
+  const setQty = useCallback((target: CartLine, qty: number) => {
     dirtyRef.current = true;
     const current = linesRef.current;
     commit(qty <= 0
-      ? current.filter((item) => item.id !== id)
-      : current.map((item) => item.id === id ? { ...item, qty } : item));
+      ? current.filter((item) => item !== target)
+      : current.map((item) => item === target ? { ...item, qty } : item));
   }, [commit]);
 
   const clear = useCallback(() => {

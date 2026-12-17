@@ -31,7 +31,11 @@ export type UserDTO = {
   points: number;
   tier: string;
   coffeeStamps: number;
+  role: Role;
 };
+
+/** Team roles. Customers can order; staff run the floor; admins configure. */
+export type Role = "customer" | "staff" | "admin";
 
 export type CartSize = "S" | "M" | "L";
 export type CartMilk = "Whole" | "Oat" | "Almond";
@@ -59,9 +63,10 @@ export type PromoDTO = {
   percent: number;
 };
 
-export type OrderStatus = "received" | "brewing" | "ready" | "picked_up";
+export type OrderStatus = "received" | "brewing" | "ready" | "picked_up" | "cancelled";
 export type OrderMode = "pickup" | "dine";
 export type PaymentMethod = "bkash" | "nagad" | "card" | "cash";
+export type PosSource = "app" | "pos" | "qr";
 
 export type OrderItemDTO = {
   id: string;
@@ -88,6 +93,44 @@ export type OrderDTO = {
   etaMinutes: number;
   minutesLeft: number;
   createdAt: string;
+  tableId: string | null;
+  tableLabel: string | null;
+  posSource: PosSource;
+};
+
+/** A counter/QR order as seen by staff, with who placed it. */
+export type StaffOrderDTO = OrderDTO & {
+  customerName: string;
+  customerEmail: string;
+};
+
+export type TableDTO = {
+  id: string;
+  cafeId: string;
+  label: string;
+  seats: number;
+  active: boolean;
+  qrToken: string;
+  openOrders: number;
+};
+
+/** Public table lookup used by the QR menu landing page. */
+export type ScannedTableDTO = {
+  id: string;
+  label: string;
+  seats: number;
+  cafeId: string;
+  cafeName: string;
+};
+
+export type AdminMenuItemDTO = MenuItemDTO & { active: boolean };
+
+export type AdminStatsDTO = {
+  ordersToday: number;
+  revenueToday: number;
+  openOrders: number;
+  tables: number;
+  topItems: Array<{ name: string; qty: number }>;
 };
 
 export type CreateOrderInput = {
@@ -97,6 +140,7 @@ export type CreateOrderInput = {
   timeSlot: string;
   promoCode?: string;
   idempotencyKey?: string;
+  tableId?: string;
   items: CartLineInput[];
 };
 

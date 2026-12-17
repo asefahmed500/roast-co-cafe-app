@@ -1,4 +1,4 @@
-import type { ApiErrorBody, AuthResponse, CafeDTO, CartDTO, CartLineInput, CreateOrderInput, DemoResponse, MenuItemDTO, OrderDTO, PromoDTO, UserDTO } from "../../shared/types";
+import type { ApiErrorBody, AuthResponse, CafeDTO, CartDTO, CartLineInput, CreateOrderInput, DemoResponse, MenuItemDTO, OrderDTO, PromoDTO, ScannedTableDTO, UserDTO } from "../../shared/types";
 import { API_URL } from "./config";
 import { readToken, writeToken } from "./storage";
 
@@ -86,6 +86,9 @@ export const api = {
   getMenuItem: (id: string) => request<{ item: MenuItemDTO }>(`/api/menu/${encodeURIComponent(id)}`, { public: true }),
 
   getCafes: () => request<{ cafes: CafeDTO[] }>("/api/cafes", { public: true }),
+
+  getTable: (qrToken: string) =>
+    request<{ table: ScannedTableDTO }>(`/api/tables/${encodeURIComponent(qrToken)}`, { public: true }),
 
   getCart: () => request<CartDTO>("/api/cart"),
 

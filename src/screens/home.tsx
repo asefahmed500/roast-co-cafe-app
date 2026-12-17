@@ -100,7 +100,7 @@ export function HomeScreen() {
 
         <Box className="px-5 mt-3.5">
           <Box className="bg-espresso rounded-[24px] h-[124px] p-4 relative overflow-hidden">
-            <Text className="text-[10.5px] font-bold text-caramel tracking-[2px]">TODAY ONLY</Text>
+            <Text className="text-[11px] font-bold text-caramel tracking-[2px]">TODAY ONLY</Text>
             <Text className="text-[21px] font-bold leading-tight text-on-dark mt-1.5">
               10% off your order{"\n"}with COFFEE10
             </Text>

@@ -96,7 +96,10 @@ export function ChooseCafeScreen() {
       <Box className="mt-auto px-5 pb-8 pt-4">
         <PrimaryButton
           label="Confirm café"
-          onPress={() => router.replace((returnTo === "/checkout" ? "/checkout" : "/home") as never)}
+          onPress={() => {
+            if (returnTo === "/checkout") router.dismissTo("/checkout" as never);
+            else router.replace("/home" as never);
+          }}
         />
       </Box>
     </Box>

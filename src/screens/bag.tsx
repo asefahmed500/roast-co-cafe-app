@@ -5,11 +5,11 @@ import { Input, InputField } from "@/components/ui/input";
 import { KeyboardAvoidingView } from "@/components/ui/keyboard-avoiding-view";
 import { Text } from "@/components/typography";
 import { router } from "expo-router";
-import { StatusLine, TopBar, Stepper, PrimaryButton, Divider, EmptyView, FormMessage, Button, tintClass } from "@/components/kit";
+import { StatusLine, TopBar, Stepper, PrimaryButton, Divider, EmptyView, FormMessage, Button, BottomNav, tintClass } from "@/components/kit";
 import { Icon } from "@/components/icons";
 import { Illustration } from "@/components/illustrations";
 import { brand } from "@/theme";
-import { useCart } from "@/store/cart";
+import { cartLineKey, useCart } from "@/store/cart";
 
 export function BagScreen() {
   const {
@@ -46,7 +46,7 @@ export function BagScreen() {
             <Box className="flex-1 mt-3.5">
               <FlatList
                 data={lines}
-                keyExtractor={(line) => line.id}
+                keyExtractor={(line) => cartLineKey(line)}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}
                 ItemSeparatorComponent={() => <Box className="h-2.5" />}
@@ -60,7 +60,7 @@ export function BagScreen() {
                       <Text className="text-[11.5px] text-muted mt-0.5">{line.note}</Text>
                       <Text className="text-[14px] font-bold mt-1">৳{line.price * line.qty}</Text>
                     </Box>
-                    <Stepper value={line.qty} onChange={(next) => setQty(line.id, next)} compact />
+                    <Stepper value={line.qty} onChange={(next) => setQty(line, next)} compact />
                   </Box>
                 )}
                 ListFooterComponent={
@@ -115,11 +115,13 @@ export function BagScreen() {
               />
             </Box>
 
-            <Box className="px-5 pb-8 pt-2">
+            <Box className="px-5 pb-4 pt-2">
               <PrimaryButton label={`Checkout · ৳${total}`} onPress={() => router.push("/checkout")} />
             </Box>
           </>
         )}
+
+        <BottomNav active="bag" count={count} />
       </Box>
     </KeyboardAvoidingView>
   );

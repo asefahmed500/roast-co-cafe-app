@@ -30,6 +30,7 @@ export type UserRow = {
   tier: string;
   coffee_stamps: number;
   created_at: string;
+  role: string;
 };
 
 export type OrderRow = {
@@ -48,6 +49,25 @@ export type OrderRow = {
   payment_status: string;
   eta_minutes: number;
   created_at: string;
+  status: string;
+  table_id: string | null;
+  served_at: string | null;
+  pos_source: string;
+  /** Joined columns, present on staff/admin queries. */
+  table_label?: string | null;
+  customer_name?: string;
+  customer_email?: string;
+};
+
+export type TableRow = {
+  id: string;
+  cafe_id: string;
+  label: string;
+  seats: number;
+  qr_token: string;
+  active: number;
+  created_at: string;
+  open_orders?: number;
 };
 
 export type MenuRow = {

@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 
 const SESSION_KEY = "roastco.session";
 const CAFE_KEY = "roastco.cafe";
+const TABLE_KEY = "roastco.table";
 const favoritesKey = (userId: string) => `roastco.favorites.${userId}`;
 
 /** Keychain/Keystore on native, localStorage on web (where SecureStore is unavailable). */
@@ -62,4 +63,4 @@ export async function writeFavorites(userId: string, ids: string[]): Promise<voi
   await writePreference(favoritesKey(userId), JSON.stringify(ids));
 }
 
-export { CAFE_KEY };
+export { CAFE_KEY, TABLE_KEY };

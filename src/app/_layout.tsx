@@ -17,6 +17,7 @@ import { AuthProvider, useAuth } from "@/context/auth";
 import { CatalogProvider } from "@/context/catalog";
 import { CafeProvider } from "@/context/cafe";
 import { FavoritesProvider } from "@/context/favorites";
+import { TableProvider } from "@/context/table";
 import { CartProvider } from "@/store/cart";
 import { SplashScreen } from "@/screens/splash";
 
@@ -43,6 +44,7 @@ function RootNavigator() {
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="sign-up" />
       <Stack.Screen name="choose-cafe" />
+      <Stack.Screen name="scan" />
     </Stack>
   );
 }
@@ -71,10 +73,12 @@ export default function RootLayout() {
               <CafeProvider>
                 <FavoritesProvider>
                   <CartProvider>
-                    <StatusBar hidden />
-                    <Box className="flex-1 w-full bg-background web:max-w-[480px] web:mx-auto web:shadow-2xl">
-                      <RootNavigator />
-                    </Box>
+                    <TableProvider>
+                      <StatusBar hidden />
+                      <Box className="flex-1 w-full bg-background web:max-w-[480px] web:mx-auto web:shadow-2xl">
+                        <RootNavigator />
+                      </Box>
+                    </TableProvider>
                   </CartProvider>
                 </FavoritesProvider>
               </CafeProvider>

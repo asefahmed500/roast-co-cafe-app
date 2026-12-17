@@ -3,7 +3,7 @@ import { Box } from "@/components/ui/box";
 import { ScrollView } from "@/components/ui/scroll-view";
 import { Text } from "@/components/typography";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusLine, RoundButton, Pill, Stepper, Button, tintClass } from "@/components/kit";
+import { StatusLine, TopBar, RoundButton, Pill, Stepper, Button, EmptyView, tintClass } from "@/components/kit";
 import { Icon } from "@/components/icons";
 import { Illustration } from "@/components/illustrations";
 import { useCatalog } from "@/context/catalog";
@@ -22,14 +22,29 @@ const milks: Array<CartMilk> = ["Whole", "Oat", "Almond"];
 export function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { menu } = useCatalog();
-  const item = menu.find((entry) => entry.id === id) ?? menu[0];
+  const item = menu.find((entry) => entry.id === id) ?? null;
   const [size, setSize] = useState(1);
   const [milk, setMilk] = useState(0);
   const [qty, setQty] = useState(2);
   const { isFavorite, toggle } = useFavorites();
-  const saved = isFavorite(item.id);
   const { addItem } = useCart();
 
+  if (!item) {
+    return (
+      <Box className="flex-1 bg-background">
+        <StatusLine />
+        <TopBar title="Menu" />
+        <EmptyView
+          title="Item unavailable"
+          message="This item may have been removed from the menu."
+          action="Browse menu"
+          onAction={() => router.replace("/menu")}
+        />
+      </Box>
+    );
+  }
+
+  const saved = isFavorite(item.id);
   const options: CartOptions = { size: sizes[size].value, milk: milks[milk] };
   const unitPrice = unitPriceFor(item.price, options);
   const total = unitPrice * qty;
