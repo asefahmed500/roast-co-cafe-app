@@ -99,6 +99,26 @@ test.describe("customer app", () => {
     await expect(page.getByText("Cancel order", { exact: true })).toHaveCount(0);
   });
 
+  test("checkout redeems points and sends a kitchen note", async ({ page }) => {
+    await isolateRateLimit(page);
+    const errors = watchForErrors(page);
+    await signInCustomerDemo(page);
+    await page.getByText("Caramel Latte").first().click();
+    await page.getByText("Add to bag", { exact: false }).click();
+    await page.getByText(/Checkout ·/).last().click();
+    await expect(page.getByText("Payment", { exact: true })).toBeVisible();
+
+    await page.getByPlaceholder("Allergies, no sugar, extra napkins…").fill("QA kitchen note");
+    await page.getByText(/Use \d+ points/).first().click();
+    await expect(page.getByText("Points discount")).toBeVisible();
+
+    await page.getByText("Place order", { exact: false }).click();
+    await expect(page.getByText(/Order #\d+/).first()).toBeVisible();
+    await expect(page.getByText("QA kitchen note", { exact: false })).toBeVisible();
+    await expect(page.getByText(/points · −/).first()).toBeVisible();
+    expect(errors.filter((entry) => !entry.includes("/api/promos/NOPE10"))).toEqual([]);
+  });
+
   test("an invalid QR token shows a recoverable error", async ({ page }) => {
     await isolateRateLimit(page);
     await page.goto(`${APP_URL}/scan?t=not-a-real-table`);

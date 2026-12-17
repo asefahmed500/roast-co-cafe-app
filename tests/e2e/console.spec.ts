@@ -134,11 +134,26 @@ test.describe("team console", () => {
     await expect(card).toHaveCount(0);
   });
 
+  test("records payment for an order", async ({ page, request }) => {
+    await isolateRateLimit(page);
+    const orderNumber = await createOrder(request);
+    await signInConsole(page, ACCOUNTS.staff.email);
+
+    await page.getByRole("link", { name: "Orders" }).first().click();
+    const card = page.getByTestId(`order-${orderNumber}`);
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "Mark paid" }).click();
+    await expect(card.getByText("Paid", { exact: true })).toBeVisible();
+    await card.getByRole("button", { name: "Mark unpaid" }).click();
+    await expect(card.getByText("Pay at counter", { exact: true })).toBeVisible();
+  });
+
   test("staff cannot reach the admin menu page", async ({ page }) => {
     await isolateRateLimit(page);
     await signInConsole(page, ACCOUNTS.staff.email);
     // The mobile nav is in the DOM but hidden at this viewport: only count visible links.
     await expect(page.getByRole("link", { name: "Menu", exact: true }).filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Team", exact: true }).filter({ visible: true })).toHaveCount(0);
     await page.goto(`${page.url().split("/dashboard")[0]}/menu`);
     await expect(page.getByText("Menu management is for administrators")).toBeVisible();
   });

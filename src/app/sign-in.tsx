@@ -62,7 +62,7 @@ export default function SignInRoute() {
   return (
     <Screen className="pt-2">
       <KeyboardAvoidingView behavior="padding" className="flex-1">
-        <Box className="size- rounded-lg bg-caramel items-center justify-center">
+        <Box className="size-11 rounded-lg bg-caramel items-center justify-center">
           <Illustration name="bean" size={26} />
         </Box>
         <Text className="text-[27px] leading-tight font-bold tracking-tight text-ink mt-5">

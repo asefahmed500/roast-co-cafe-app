@@ -41,7 +41,7 @@ export default function ChooseCafeRoute() {
               onPress={() => setPicked(cafe.id)}
               className={`flex-row items-center gap-3 rounded-xl bg-card px-3.5 py-3 mb-2.5 border ${active ? "border-caramel" : "border-line"}`}
             >
-              <Box className={`size- rounded-full items-center justify-center ${active ? "bg-caramel-tint" : "bg-latte"}`}>
+              <Box className={`size-10 rounded-full items-center justify-center ${active ? "bg-caramel-tint" : "bg-latte"}`}>
                 <Icon name="pin" size={18} color={active ? brand.caramel : brand.ink} />
               </Box>
               <Box className="flex-1">

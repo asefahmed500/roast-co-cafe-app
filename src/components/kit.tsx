@@ -72,7 +72,7 @@ export function CircleButton({
       accessibilityRole="button"
       accessibilityLabel={label ?? icon}
       onPress={onPress}
-      className={`size- rounded-full items-center justify-center ${background}`}
+      className={`size-10 rounded-full items-center justify-center ${background}`}
       style={tone === "light" ? cardShadow : undefined}
     >
       <Icon name={icon} size={18} color={color} />
@@ -197,7 +197,7 @@ export function Stepper({
   onChange: (value: number) => void;
   compact?: boolean;
 }) {
-  const size = compact ? "size-" : "size-";
+  const size = compact ? "size-7" : "size-9";
   return (
     <HStack className="items-center gap-3">
       <Pressable
@@ -259,7 +259,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 export function EmptyView({ title, body, icon = "bag" }: { title: string; body?: string; icon?: IconName }) {
   return (
     <VStack className="flex-1 items-center justify-center gap-2 px-8">
-      <Box className="size- rounded-xl bg-caramel-tint items-center justify-center mb-2">
+      <Box className="size-16 rounded-xl bg-caramel-tint items-center justify-center mb-2">
         <Icon name={icon} size={28} color={brand.caramel} />
       </Box>
       <Text className="text-[16px] font-bold text-ink text-center">{title}</Text>

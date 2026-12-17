@@ -13,6 +13,8 @@ export type PosSource = "app" | "pos" | "qr";
 
 export type PaymentMethod = "bkash" | "nagad" | "card" | "cash";
 
+export type PaymentStatus = "pending" | "pay_at_counter" | "paid";
+
 export type OrderMode = "pickup" | "dine";
 
 export type UserDTO = {
@@ -65,7 +67,7 @@ export type OrderDTO = {
   discount: number;
   total: number;
   promoCode: string | null;
-  paymentStatus: "pending" | "pay_at_counter";
+  paymentStatus: PaymentStatus;
   cafeId: string;
   mode: OrderMode;
   payment: PaymentMethod;
@@ -76,6 +78,15 @@ export type OrderDTO = {
   tableId: string | null;
   tableLabel: string | null;
   posSource: PosSource;
+  /** Free-text note from the customer, shown on the kitchen ticket. */
+  note: string | null;
+  /** Points burned on this order and the discount they bought. */
+  redeemPoints: number;
+  pointsDiscount: number;
+  startedAt: string | null;
+  readyAt: string | null;
+  servedAt: string | null;
+  paidAt: string | null;
 };
 
 export type StaffOrderDTO = OrderDTO & {
@@ -149,6 +160,8 @@ export type CreateOrderInput = {
   promoCode?: string;
   tableId?: string;
   idempotencyKey?: string;
+  note?: string;
+  redeemPoints?: number;
 };
 
 /** Counter / POS order: same shape, plus who it is for. */
@@ -157,6 +170,16 @@ export type StaffOrderInput = CreateOrderInput & {
 };
 
 export type PromoDTO = { code: string; percent: number };
+
+/** Team member row for the admin's staff management page. */
+export type StaffMemberDTO = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  active: boolean;
+  createdAt: string;
+};
 
 export type ApiErrorBody = {
   error: { code: string; message: string; issues?: Array<{ path: string; message: string }> };

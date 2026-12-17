@@ -77,6 +77,16 @@ export default function OrderTrackingRoute() {
   const fraction = PROGRESS[order.status] ?? 0.1;
   const first = order.items[0];
   const firstItem = first ? item(first.id) : undefined;
+  const timeFor = (step: OrderStatus): string | null =>
+    step === "received"
+      ? order.createdAt
+      : step === "brewing"
+        ? order.startedAt
+        : step === "ready"
+          ? order.readyAt
+          : step === "picked_up"
+            ? order.servedAt
+            : null;
 
   return (
     <Screen>
@@ -122,7 +132,7 @@ export default function OrderTrackingRoute() {
                   <Box className="absolute left-[11px] top-6 bottom-0 w-0.5 bg-line" />
                 ) : null}
                 <Box
-                  className={`size- rounded-full items-center justify-center z-10 ${
+                  className={`size-6 rounded-full items-center justify-center z-10 ${
                     done ? "bg-sage" : active ? "bg-caramel" : "bg-card border-2 border-line"
                   }`}
                 >
@@ -133,7 +143,7 @@ export default function OrderTrackingRoute() {
                     {STATUS_LABEL[step]}
                   </Text>
                   <Text className="text-[11.5px] text-muted-foreground">
-                    {done ? "Done" : active ? STATUS_HINT[step] : ""}
+                    {done && timeFor(step) ? clockTime(timeFor(step)!) : active ? STATUS_HINT[step] : ""}
                   </Text>
                 </Box>
               </Box>
@@ -145,7 +155,7 @@ export default function OrderTrackingRoute() {
         </Box>
 
         <Box className="bg-card rounded-xl p-3.5 mt-5 flex-row items-center gap-3" style={cardShadow}>
-          <Box className="size- rounded-xl bg-latte items-center justify-center">
+          <Box className="size-11 rounded-xl bg-latte items-center justify-center">
             <Illustration name={firstItem?.illustration ?? "cup"} size={34} />
           </Box>
           <Box className="flex-1">
@@ -157,6 +167,30 @@ export default function OrderTrackingRoute() {
             </Text>
           </Box>
         </Box>
+
+        {order.note ? (
+          <Box className="rounded-xl bg-muted px-3.5 py-2.5 mt-3">
+            <Text className="text-[11.5px] text-ink">
+              <Text className="font-bold">Note: </Text>
+              {order.note}
+            </Text>
+          </Box>
+        ) : null}
+
+        <HStack className="justify-between items-center mt-3">
+          <Text className="text-[11.5px] text-muted-foreground">
+            {order.paymentStatus === "paid"
+              ? `Paid · ${order.paidAt ? clockTime(order.paidAt) : order.payment}`
+              : order.paymentStatus === "pay_at_counter"
+                ? "Pay at the counter"
+                : "Payment pending"}
+          </Text>
+          {order.pointsDiscount > 0 ? (
+            <Text className="text-[11.5px] text-muted-foreground">
+              {order.redeemPoints} points · −{taka(order.pointsDiscount)}
+            </Text>
+          ) : null}
+        </HStack>
 
         <Box className="gap-2 mt-4">
           {order.status === "received" ? (

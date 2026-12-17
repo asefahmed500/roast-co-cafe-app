@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, ApiError } from "@/lib/api";
 import { useCafe } from "@/lib/cafe";
-import { clockTime, NEXT_ACTION, taka } from "@/lib/format";
+import { clockTime, NEXT_ACTION, PAYMENT_LABEL, taka } from "@/lib/format";
 import type { OrderStatus, StaffOrderDTO } from "@/lib/types";
 
 const FILTERS: Array<{ value: "all" | OrderStatus; label: string }> = [
@@ -80,6 +80,20 @@ export default function OrdersPage() {
       setOrders(await fetchOrders());
     } catch (caught) {
       toast.error(caught instanceof ApiError ? caught.message : "Could not update the order.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const togglePaid = async (order: StaffOrderDTO) => {
+    const paid = order.paymentStatus === "paid";
+    setBusyId(order.id);
+    try {
+      await api.markOrderPaid(order.id, !paid);
+      toast.success(paid ? `#${order.orderNumber} marked unpaid` : `Payment recorded for #${order.orderNumber}`);
+      setOrders(await fetchOrders());
+    } catch (caught) {
+      toast.error(caught instanceof ApiError ? caught.message : "Could not update the payment.");
     } finally {
       setBusyId(null);
     }
@@ -156,6 +170,9 @@ export default function OrdersPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-semibold">#{order.orderNumber}</span>
                       <StatusBadge status={order.status} />
+                      <Badge variant={order.paymentStatus === "paid" ? "default" : "outline"}>
+                        {PAYMENT_LABEL[order.paymentStatus]}
+                      </Badge>
                       <Badge variant="outline" className="capitalize">
                         {order.posSource}
                       </Badge>
@@ -186,9 +203,32 @@ export default function OrdersPage() {
                     ))}
                   </ul>
 
+                  {order.note ? (
+                    <p className="rounded-md bg-muted px-2.5 py-1.5 text-xs">
+                      <span className="font-medium">Note:</span> {order.note}
+                    </p>
+                  ) : null}
+
+                  {order.pointsDiscount > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {order.redeemPoints} points redeemed · −{taka(order.pointsDiscount)}
+                    </p>
+                  ) : null}
+
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <span className="text-sm font-semibold">{taka(order.total)}</span>
                     <div className="flex gap-2">
+                      {order.status !== "cancelled" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-9"
+                          disabled={busyId === order.id}
+                          onClick={() => void togglePaid(order)}
+                        >
+                          {order.paymentStatus === "paid" ? "Mark unpaid" : "Mark paid"}
+                        </Button>
+                      ) : null}
                       {next ? (
                         <Button
                           size="sm"

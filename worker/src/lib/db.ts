@@ -12,6 +12,7 @@ export type UserRow = {
   tier: string;
   coffee_stamps: number;
   created_at: string;
+  active: number;
 };
 
 export type MenuRow = {
@@ -50,6 +51,12 @@ export type OrderRow = {
   idempotency_key: string | null;
   created_at: string;
   served_at: string | null;
+  note: string | null;
+  started_at: string | null;
+  ready_at: string | null;
+  paid_at: string | null;
+  redeem_points: number;
+  points_discount: number;
   table_label?: string | null;
   customer_name?: string | null;
   customer_email?: string | null;

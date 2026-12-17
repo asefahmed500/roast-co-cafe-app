@@ -10,6 +10,7 @@ import {
   LogOut,
   MonitorSmartphone,
   ReceiptText,
+  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/pos", label: "Counter POS", icon: MonitorSmartphone },
   { href: "/menu", label: "Menu", icon: Coffee, adminOnly: true },
   { href: "/tables", label: "Tables & QR", icon: Armchair },
+  { href: "/team", label: "Team", icon: Users, adminOnly: true },
 ];
 
 export function ConsoleShell({ user, children }: { user: UserDTO; children: React.ReactNode }) {

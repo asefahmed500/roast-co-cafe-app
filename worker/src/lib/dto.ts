@@ -1,5 +1,5 @@
 /** Row → DTO mappers. DTOs are the only shapes that leave the Worker. */
-import type { AdminMenuItemDTO, MenuItemDTO, TableDTO, UserDTO } from "../../../shared/types";
+import type { AdminMenuItemDTO, MenuItemDTO, StaffMemberDTO, TableDTO, UserDTO } from "../../../shared/types";
 import type { MenuRow, TableRow, UserRow } from "./db";
 
 export function toUserDTO(row: UserRow): UserDTO {
@@ -42,6 +42,17 @@ export function toTableDTO(row: TableRow): TableDTO {
     qrToken: row.qr_token,
     active: row.active === 1,
     openOrders: row.open_orders ?? 0,
+    createdAt: row.created_at,
+  };
+}
+
+export function toStaffDTO(row: UserRow): StaffMemberDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role as StaffMemberDTO["role"],
+    active: row.active === 1,
     createdAt: row.created_at,
   };
 }

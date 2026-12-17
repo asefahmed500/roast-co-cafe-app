@@ -9,6 +9,7 @@ import type {
   OrderStatus,
   PromoDTO,
   ScannedTableDTO,
+  StaffMemberDTO,
   StaffOrderDTO,
   TableDTO,
   UserDTO,
@@ -132,6 +133,23 @@ export const api = {
     request<{ order: OrderDTO }>(`/api/staff/orders/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
       body: { status },
+    }),
+
+  markOrderPaid: (id: string, paid: boolean) =>
+    request<{ order: OrderDTO }>(`/api/staff/orders/${encodeURIComponent(id)}/payment`, {
+      method: "PATCH",
+      body: { paid },
+    }),
+
+  team: () => request<{ members: StaffMemberDTO[] }>("/api/admin/team"),
+
+  createTeamMember: (input: { name: string; email: string; password: string; role: string }) =>
+    request<{ member: StaffMemberDTO }>("/api/admin/team", { method: "POST", body: input }),
+
+  updateTeamMember: (id: string, input: { active: boolean }) =>
+    request<{ member: StaffMemberDTO }>(`/api/admin/team/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: input,
     }),
 
   createCounterOrder: (input: Record<string, unknown>) =>

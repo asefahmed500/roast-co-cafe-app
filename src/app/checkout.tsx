@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import {
   Divider,
   EmptyView,
+  Field,
   OptionPill,
   PrimaryButton,
   Screen,
@@ -21,6 +22,7 @@ import { useCart } from "@/context/cart";
 import { useTable } from "@/context/table";
 import { api, errorMessage } from "@/lib/api";
 import { taka } from "@/lib/format";
+import { maxRedeemable, pointsToTaka, REDEEM_STEP } from "../../shared/loyalty";
 import type { PaymentMethod } from "../../shared/types";
 import { brand } from "@/theme";
 
@@ -34,15 +36,22 @@ const PAYMENTS: Array<{ value: PaymentMethod; label: string }> = [
 ];
 
 export default function CheckoutRoute() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { selectedCafe } = useCafe();
   const { table } = useTable();
   const { lines, promo, total, clear } = useCart();
   const [mode, setMode] = useState<"pickup" | "dine">(table ? "dine" : "pickup");
   const [slot, setSlot] = useState<string>("ASAP");
   const [payment, setPayment] = useState<PaymentMethod>("bkash");
+  const [note, setNote] = useState("");
+  const [usePoints, setUsePoints] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const points = user?.points ?? 0;
+  const redeemable = maxRedeemable(points, total);
+  const pointsDiscount = usePoints ? pointsToTaka(redeemable) : 0;
+  const payable = Math.max(0, total - pointsDiscount);
 
   if (lines.length === 0) {
     return (
@@ -73,10 +82,14 @@ export default function CheckoutRoute() {
         timeSlot: slot,
         tableId: mode === "dine" ? table?.id : undefined,
         promoCode: promo?.code,
-        items: lines.map(({ id, qty, note, options }) => ({ id, qty, note, options })),
+        note: note.trim() || undefined,
+        redeemPoints: usePoints ? redeemable : 0,
+        items: lines.map(({ id, qty, note: lineNote, options }) => ({ id, qty, note: lineNote, options })),
         idempotencyKey: `order-${Date.now()}`,
       });
       clear();
+      // Points were earned/burned by this order: refresh the profile quietly.
+      void refreshUser().catch(() => undefined);
       router.replace(`/order/${order.id}`);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -111,7 +124,7 @@ export default function CheckoutRoute() {
           className="flex-row items-center gap-3 bg-card rounded-xl px-3.5 py-3 mt-3"
           style={cardShadow}
         >
-          <Box className="size- rounded-full bg-caramel-tint items-center justify-center">
+          <Box className="size-10 rounded-full bg-caramel-tint items-center justify-center">
             <Icon name="pin" size={18} color={brand.caramel} />
           </Box>
           <Box className="flex-1">
@@ -146,7 +159,7 @@ export default function CheckoutRoute() {
               >
                 <Icon name={entry.value === "card" ? "card" : "check"} size={16} color={active ? brand.caramel : brand.muted} />
                 <Text className="flex-1 text-[13.5px] font-semibold text-ink">{entry.label}</Text>
-                <Box className={`size- rounded-full items-center justify-center ${active ? "bg-caramel" : "border border-line"}`}>
+                <Box className={`size-5 rounded-full items-center justify-center ${active ? "bg-caramel" : "border border-line"}`}>
                   {active ? <Icon name="check" size={12} color={brand.onDark} /> : null}
                 </Box>
               </Pressable>
@@ -154,12 +167,50 @@ export default function CheckoutRoute() {
           })}
         </Box>
 
+        <Box className="mt-4">
+          <Field
+            label="Note for the kitchen (optional)"
+            placeholder="Allergies, no sugar, extra napkins…"
+            value={note}
+            onChangeText={setNote}
+            maxLength={200}
+          />
+        </Box>
+
+        {user && redeemable >= REDEEM_STEP ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: usePoints }}
+            onPress={() => setUsePoints((value) => !value)}
+            className={`flex-row items-center gap-3 rounded-xl bg-card px-3.5 py-3 border ${usePoints ? "border-caramel" : "border-line"}`}
+          >
+            <Icon name="star" size={16} color={brand.caramel} />
+            <Box className="flex-1">
+              <Text className="text-[13px] font-bold text-ink">Use {redeemable} points</Text>
+              <Text className="text-[11.5px] text-muted-foreground">
+                Takes {taka(pointsToTaka(redeemable))} off · {points} points available
+              </Text>
+            </Box>
+            <Box
+              className={`size-5 rounded-full items-center justify-center ${usePoints ? "bg-caramel" : "border border-line"}`}
+            >
+              {usePoints ? <Icon name="check" size={12} color={brand.onDark} /> : null}
+            </Box>
+          </Pressable>
+        ) : null}
+
         <Box className="mt-4 mb-2">
           <Divider />
         </Box>
+        {pointsDiscount > 0 ? (
+          <HStack className="justify-between items-center mb-1">
+            <Text className="text-[13px] text-muted-foreground">Points discount</Text>
+            <Text className="text-[13.5px] font-bold text-sage">−{taka(pointsDiscount)}</Text>
+          </HStack>
+        ) : null}
         <HStack className="justify-between items-center">
           <Text className="text-[14px] font-bold text-ink">Total</Text>
-          <Text className="text-[19px] font-bold text-ink">{taka(total)}</Text>
+          <Text className="text-[19px] font-bold text-ink">{taka(payable)}</Text>
         </HStack>
         <Text className="text-[11px] text-muted-foreground mt-1">
           Payments are recorded, not charged. You pay at the counter or by the chosen method.
@@ -170,7 +221,7 @@ export default function CheckoutRoute() {
 
       <Box className="pt-3 pb-2">
         <PrimaryButton
-          label={`Place order · ${taka(total)}`}
+          label={`Place order · ${taka(payable)}`}
           variant="caramel"
           onPress={() => void place()}
           loading={busy}

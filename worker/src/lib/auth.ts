@@ -86,7 +86,7 @@ export async function userForToken(db: D1Database, token: string): Promise<UserR
   return first<UserRow>(
     db,
     `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.id = ? AND s.expires_at > ?`,
+      WHERE s.id = ? AND s.expires_at > ? AND u.active = 1`,
     [hash, new Date().toISOString()],
   );
 }

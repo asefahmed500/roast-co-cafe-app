@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import qrcode from "qrcode-generator";
 import type { AdminStatsDTO, StaffOrderDTO, TableDTO } from "../../../shared/types";
 import {
+  orderPaymentUpdateSchema,
   orderStatusUpdateSchema,
   staffOrderSchema,
   tableSchema,
@@ -83,9 +84,46 @@ staff.patch("/orders/:id/status", async (c) => {
   if (!row) throw errors.notFound("Order not found");
 
   assertTransition(row.status, input.status);
-  await run(c.env.DB, "UPDATE orders SET status = ?, served_at = ? WHERE id = ?", [
-    input.status,
-    input.status === "picked_up" ? new Date().toISOString() : row.served_at,
+  // Each step records when it happened: this drives tracking and prep times.
+  const now = new Date().toISOString();
+  const sets = ["status = ?"];
+  const params: D1Param[] = [input.status];
+  if (input.status === "brewing") {
+    sets.push("started_at = COALESCE(started_at, ?)");
+    params.push(now);
+  }
+  if (input.status === "ready") {
+    sets.push("ready_at = COALESCE(ready_at, ?)");
+    params.push(now);
+  }
+  if (input.status === "picked_up") {
+    sets.push("served_at = COALESCE(served_at, ?)");
+    params.push(now);
+  }
+  params.push(id);
+  await run(c.env.DB, `UPDATE orders SET ${sets.join(", ")} WHERE id = ?`, params);
+
+  const updated = await first<OrderRow>(
+    c.env.DB,
+    `SELECT o.*, t.label AS table_label FROM orders o
+       LEFT JOIN dining_tables t ON t.id = o.table_id WHERE o.id = ?`,
+    [id],
+  );
+  return c.json({ order: toOrderDTO(updated!) });
+});
+
+/** The till records that money changed hands (no gateway is integrated). */
+staff.patch("/orders/:id/payment", async (c) => {
+  const input = parseOrThrow(orderPaymentUpdateSchema, await jsonBody(c));
+  const id = c.req.param("id");
+  const row = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [id]);
+  if (!row) throw errors.notFound("Order not found");
+  if (row.status === "cancelled") throw errors.conflict("A cancelled order cannot be paid");
+
+  const paymentStatus = input.paid ? "paid" : row.payment === "cash" ? "pay_at_counter" : "pending";
+  await run(c.env.DB, "UPDATE orders SET payment_status = ?, paid_at = ? WHERE id = ?", [
+    paymentStatus,
+    input.paid ? new Date().toISOString() : null,
     id,
   ]);
   const updated = await first<OrderRow>(

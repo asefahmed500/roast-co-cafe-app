@@ -45,6 +45,8 @@ export const orderBaseSchema = z.object({
   promoCode: z.string().max(40).optional(),
   tableId: z.string().max(80).optional(),
   idempotencyKey: z.string().max(80).optional(),
+  note: z.string().trim().max(200, "Keep the note under 200 characters").optional(),
+  redeemPoints: z.number().int().min(0).max(100_000).optional(),
 });
 
 export const createOrderSchema = orderBaseSchema;
@@ -55,6 +57,21 @@ export const staffOrderSchema = orderBaseSchema.extend({
 
 export const orderStatusUpdateSchema = z.object({
   status: z.enum(["received", "brewing", "ready", "picked_up", "cancelled"]),
+});
+
+export const orderPaymentUpdateSchema = z.object({
+  paid: z.boolean(),
+});
+
+export const staffMemberSchema = z.object({
+  name: z.string().trim().min(2, "Enter their name").max(80),
+  email: z.email("Enter a valid email").max(160).transform((value) => value.toLowerCase().trim()),
+  password: z.string().min(8, "Use at least 8 characters").max(72),
+  role: z.enum(["staff", "admin"]),
+});
+
+export const staffMemberUpdateSchema = z.object({
+  active: z.boolean(),
 });
 
 export const menuItemSchema = z.object({

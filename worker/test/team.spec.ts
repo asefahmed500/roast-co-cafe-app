@@ -1,6 +1,6 @@
 /** Team console API: kitchen board, tables & QR, stats, admin menu and POS intake. */
 import { describe, expect, it } from "vitest";
-import { api, signIn } from "./helpers";
+import { ACCOUNTS, api, apiClient, auth, loginApi, registerCustomer, signIn } from "./helpers";
 
 describe("team API", () => {
   it("guards staff routes by role", async () => {
@@ -233,6 +233,171 @@ describe("team API", () => {
       body: JSON.stringify({ status: "brewing" }),
     });
     expect(again.status).toBe(409);
+  });
+
+  it("redeems loyalty points and records the discount", async () => {
+    const client = apiClient();
+    const token = await registerCustomer(client);
+    const order = (extra: Record<string, unknown> = {}) => ({
+      cafeId: "gulshan-2",
+      mode: "pickup",
+      payment: "cash",
+      timeSlot: "ASAP",
+      items: [{ id: "caramel-latte", qty: 1, note: "" }],
+      ...extra,
+    });
+
+    const first = await client.post("/api/orders", order(), { headers: auth(token) });
+    expect(first.status()).toBe(201);
+    const earned = ((await first.json()) as { total: number }).total;
+
+    // 100 points buy ৳10.
+    const redeemed = await client.post("/api/orders", order({ redeemPoints: 100 }), {
+      headers: auth(token),
+    });
+    expect(redeemed.status()).toBe(201);
+    const body = (await redeemed.json()) as {
+      redeemPoints: number;
+      pointsDiscount: number;
+      total: number;
+    };
+    expect(body.redeemPoints).toBe(100);
+    expect(body.pointsDiscount).toBe(10);
+    expect(body.total).toBe(260 - 10);
+
+    const me = await client.get("/api/auth/me", { headers: auth(token) });
+    const points = ((await me.json()) as { user: { points: number } }).user.points;
+    // Earned 260 on the first order, earned 250 and spent 100 on the second.
+    expect(points).toBe(earned + 250 - 100);
+
+    const notAStep = await client.post("/api/orders", order({ redeemPoints: 50 }), {
+      headers: auth(token),
+    });
+    expect(notAStep.status()).toBe(400);
+    const tooMany = await client.post("/api/orders", order({ redeemPoints: 100_000 }), {
+      headers: auth(token),
+    });
+    expect(tooMany.status()).toBe(400);
+  });
+
+  it("records payment at the till and shares it with the customer", async () => {
+    const client = apiClient();
+    const token = await registerCustomer(client);
+    const placed = await client.post(
+      "/api/orders",
+      {
+        cafeId: "gulshan-2",
+        mode: "pickup",
+        payment: "cash",
+        timeSlot: "ASAP",
+        note: "Extra napkins",
+        items: [{ id: "espresso", qty: 1, note: "" }],
+      },
+      { headers: auth(token) },
+    );
+    const created = (await placed.json()) as { id: string; paymentStatus: string; note: string };
+    expect(created.paymentStatus).toBe("pay_at_counter");
+    expect(created.note).toBe("Extra napkins");
+
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const board = await api<{ orders: Array<{ id: string; note: string }> }>(
+      "/api/staff/orders",
+      { token: staff },
+    );
+    expect(board.data.orders.find((entry) => entry.id === created.id)?.note).toBe("Extra napkins");
+
+    const paid = await api<{ order: { paymentStatus: string; paidAt: string | null } }>(
+      `/api/staff/orders/${created.id}/payment`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ paid: true }) },
+    );
+    expect(paid.data.order.paymentStatus).toBe("paid");
+    expect(paid.data.order.paidAt).toBeTruthy();
+
+    const tracked = await api<{ order: { paymentStatus: string } }>(`/api/orders/${created.id}`, {
+      token,
+    });
+    expect(tracked.data.order.paymentStatus).toBe("paid");
+
+    // Un-pay returns to the original state for a cash order.
+    const refunded = await api<{ order: { paymentStatus: string } }>(
+      `/api/staff/orders/${created.id}/payment`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ paid: false }) },
+    );
+    expect(refunded.data.order.paymentStatus).toBe("pay_at_counter");
+  });
+
+  it("stamps kitchen timestamps as the order advances", async () => {
+    const client = apiClient();
+    const token = await registerCustomer(client);
+    const placed = await client.post(
+      "/api/orders",
+      {
+        cafeId: "gulshan-2",
+        mode: "pickup",
+        payment: "card",
+        timeSlot: "ASAP",
+        items: [{ id: "flat-white", qty: 1, note: "" }],
+      },
+      { headers: auth(token) },
+    );
+    const created = (await placed.json()) as { id: string };
+
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const stamps: Record<string, string | null> = {};
+    for (const status of ["brewing", "ready", "picked_up"]) {
+      const updated = await api<{ order: Record<string, string | null> }>(
+        `/api/staff/orders/${created.id}/status`,
+        { method: "PATCH", token: staff, body: JSON.stringify({ status }) },
+      );
+      stamps[status] = updated.data.order[`${status === "picked_up" ? "served" : status === "brewing" ? "started" : "ready"}At`];
+    }
+    expect(stamps.brewing).toBeTruthy();
+    expect(stamps.ready).toBeTruthy();
+    expect(stamps.picked_up).toBeTruthy();
+  });
+
+  it("lets admins manage the team: create, list and deactivate", async () => {
+    const client = apiClient();
+    const admin = await loginApi(client, ACCOUNTS.admin);
+
+    const email = `waiter${Date.now()}@roastco.app`;
+    const created = await client.post(
+      "/api/admin/team",
+      { name: "QA Waiter", email, password: "Password123!", role: "staff" },
+      { headers: auth(admin) },
+    );
+    expect(created.status()).toBe(201);
+    const member = (await created.json()) as { member: { id: string; active: boolean } };
+    expect(member.member.active).toBe(true);
+
+    const list = await client.get("/api/admin/team", { headers: auth(admin) });
+    const members = ((await list.json()) as { members: Array<{ email: string }> }).members;
+    expect(members.some((entry) => entry.email === email)).toBe(true);
+
+    // The new staff member can sign in.
+    const login = await client.post("/api/auth/login", { email, password: "Password123!" });
+    expect(login.status()).toBe(200);
+
+    // Staff cannot manage the team; admins cannot deactivate themselves.
+    const staff = await loginApi(client, ACCOUNTS.staff);
+    expect((await client.get("/api/admin/team", { headers: auth(staff) })).status()).toBe(403);
+    const me = await client.get("/api/auth/me", { headers: auth(admin) });
+    const adminId = ((await me.json()) as { user: { id: string } }).user.id;
+    expect(
+      (
+        await client.patch(`/api/admin/team/${adminId}`, { active: false }, { headers: auth(admin) })
+      ).status(),
+    ).toBe(409);
+
+    // Deactivation revokes sessions and blocks sign-in.
+    const deactivated = await client.patch(
+      `/api/admin/team/${member.member.id}`,
+      { active: false },
+      { headers: auth(admin) },
+    );
+    expect(deactivated.status()).toBe(200);
+    const blocked = await client.post("/api/auth/login", { email, password: "Password123!" });
+    expect(blocked.status()).toBe(403);
   });
 
   it("opens a demo session with a stocked cart", async () => {

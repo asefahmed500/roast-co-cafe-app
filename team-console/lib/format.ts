@@ -16,6 +16,12 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
+export const PAYMENT_LABEL: Record<"pending" | "pay_at_counter" | "paid", string> = {
+  pending: "Unpaid",
+  pay_at_counter: "Pay at counter",
+  paid: "Paid",
+};
+
 export const NEXT_ACTION: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   received: { status: "brewing", label: "Start brewing" },
   brewing: { status: "ready", label: "Mark ready" },

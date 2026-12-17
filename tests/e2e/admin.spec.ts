@@ -37,12 +37,32 @@ test.describe("admin console", () => {
     expect(errors).toEqual([]);
   });
 
+  test("admin manages the team: add a member and deactivate them", async ({ page }) => {
+    await isolateRateLimit(page);
+    await signInConsole(page, ACCOUNTS.admin.email);
+    await page.getByRole("link", { name: "Team" }).first().click();
+    await expect(page.getByRole("heading", { name: "Team" })).toBeVisible();
+
+    const email = `waiter${Date.now()}@roastco.app`;
+    await page.getByRole("button", { name: "Add member" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#member-name").fill("QA Waiter");
+    await dialog.locator("#member-email").fill(email);
+    await dialog.locator("#member-password").fill("Password123!");
+    await dialog.getByRole("button", { name: "Add member" }).click();
+
+    const row = page.getByRole("row").filter({ hasText: email });
+    await expect(row).toBeVisible();
+    await row.getByRole("switch").click();
+    await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  });
+
   test("admin sees every console page without runtime errors", async ({ page }) => {
     await isolateRateLimit(page);
     const errors = watchForErrors(page);
     await signInConsole(page, ACCOUNTS.admin.email);
 
-    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables"]) {
+    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables", "/team"]) {
       await page.goto(`${CONSOLE_URL}${route}`);
       await expect(page.locator("main")).toBeVisible();
     }

@@ -23,6 +23,7 @@ import { clientIp, jsonBody, requireAuth, type AppEnv } from "./lib/request";
 import adminMenuRoutes from "./routes/admin";
 import staffRoutes from "./routes/staff";
 import posRoutes from "./routes/pos";
+import teamRoutes from "./routes/team";
 
 const app = new Hono<AppEnv>();
 
@@ -121,6 +122,7 @@ app.post("/api/auth/login", async (c) => {
     await recordFailure(c.env.DB, limitKey, 900_000);
     throw errors.unauthorized("Email or password is incorrect");
   }
+  if (user.active !== 1) throw errors.forbidden("This account has been deactivated. Ask an admin to reactivate it.");
   await clearFailures(c.env.DB, limitKey);
 
   const token = await createSession(c.env.DB, user.id, Number(c.env.SESSION_TTL_DAYS ?? 7));
@@ -321,6 +323,7 @@ app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
 /* ------------------------- team & partner routes ------------------------ */
 
 app.route("/api/admin/menu", adminMenuRoutes);
+app.route("/api/admin/team", teamRoutes);
 app.route("/api/staff", staffRoutes);
 app.route("/api/pos", posRoutes);
 

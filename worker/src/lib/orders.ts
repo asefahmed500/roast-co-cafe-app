@@ -7,7 +7,7 @@ import type {
   PosSource,
 } from "../../../shared/types";
 import { unitPriceFor } from "../../../shared/pricing";
-import { POINTS_PER_TAKA } from "../../../shared/loyalty";
+import { POINTS_PER_TAKA, pointsToTaka, REDEEM_STEP, TAKA_PER_POINT } from "../../../shared/loyalty";
 import { all, first, type MenuRow, type OrderRow } from "./db";
 import { errors } from "./errors";
 
@@ -31,6 +31,12 @@ function parseItems(blob: string): OrderItemDTO[] {
 export function toOrderDTO(row: OrderRow): OrderDTO {
   const status = (row.status ?? "received") as OrderStatus;
   const finished = status === "picked_up" || status === "cancelled";
+  const paymentStatus =
+    row.payment_status === "paid"
+      ? "paid"
+      : row.payment_status === "pay_at_counter"
+        ? "pay_at_counter"
+        : "pending";
   return {
     id: row.id,
     orderNumber: row.order_number,
@@ -40,7 +46,7 @@ export function toOrderDTO(row: OrderRow): OrderDTO {
     discount: row.discount,
     total: row.total,
     promoCode: row.promo_code,
-    paymentStatus: row.payment_status === "pay_at_counter" ? "pay_at_counter" : "pending",
+    paymentStatus,
     cafeId: row.cafe_id,
     mode: row.mode as OrderDTO["mode"],
     payment: row.payment as OrderDTO["payment"],
@@ -51,6 +57,13 @@ export function toOrderDTO(row: OrderRow): OrderDTO {
     tableId: row.table_id ?? null,
     tableLabel: row.table_label ?? null,
     posSource: (row.pos_source as PosSource) ?? "app",
+    note: row.note ?? null,
+    redeemPoints: row.redeem_points ?? 0,
+    pointsDiscount: row.points_discount ?? 0,
+    startedAt: row.started_at ?? null,
+    readyAt: row.ready_at ?? null,
+    servedAt: row.served_at ?? null,
+    paidAt: row.paid_at ?? null,
   };
 }
 
@@ -123,20 +136,46 @@ export async function createOrder(
   }
 
   const discount = Math.round((subtotal * percent) / 100);
-  const total = subtotal - discount;
+
+  // Loyalty redemption: validated against the stored balance, capped by the bill.
+  const requestedPoints = input.redeemPoints ?? 0;
+  let redeemPoints = 0;
+  let pointsDiscount = 0;
+  if (requestedPoints > 0) {
+    if (requestedPoints % REDEEM_STEP !== 0) {
+      throw errors.badRequest(`Redeem points in steps of ${REDEEM_STEP}`, [
+        { path: "redeemPoints", message: `Use a multiple of ${REDEEM_STEP}` },
+      ]);
+    }
+    const account = await first<{ points: number }>(db, "SELECT points FROM users WHERE id = ?", [userId]);
+    if (!account || requestedPoints > account.points) {
+      throw errors.badRequest("You do not have that many points", [
+        { path: "redeemPoints", message: "Not enough points" },
+      ]);
+    }
+    pointsDiscount = Math.min(pointsToTaka(requestedPoints), subtotal - discount);
+    redeemPoints = Math.round(pointsDiscount / TAKA_PER_POINT);
+  }
+
+  const total = Math.max(0, subtotal - discount - pointsDiscount);
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const etaMinutes = ETA_BY_SLOT[input.timeSlot] ?? 10;
   const paymentStatus = input.payment === "cash" ? "pay_at_counter" : "pending";
 
-  // Loyalty is earned on placement; counter (walk-in) orders never earn it.
-  const loyalty = options.awardLoyalty !== false ? { points: Math.round(total * POINTS_PER_TAKA) } : null;
+  // Points are earned on the amount actually paid; counter (walk-in) orders
+  // never earn or burn loyalty.
+  const loyalty =
+    options.awardLoyalty !== false
+      ? { delta: Math.round(total * POINTS_PER_TAKA) - redeemPoints }
+      : null;
 
   // The order, the loyalty update and the cart cleanup are one atomic batch:
   // either the whole placement lands or nothing does.
   const orderNumber = await placeOrder(db, {
     id, userId, input, items, subtotal, discount, total, promoCode, etaMinutes,
     createdAt, paymentStatus, loyalty, source: options.source ?? "app",
+    redeemPoints, pointsDiscount,
   });
 
   const row: OrderRow = {
@@ -146,6 +185,8 @@ export async function createOrder(
     promo_code: promoCode, eta_minutes: etaMinutes, created_at: createdAt,
     status: "received", table_id: input.tableId ?? null, served_at: null,
     pos_source: options.source ?? "app", table_label: tableLabel, idempotency_key: input.idempotencyKey ?? null,
+    note: input.note ?? null, started_at: null, ready_at: null, paid_at: null,
+    redeem_points: redeemPoints, points_discount: pointsDiscount,
   };
   return toOrderDTO(row);
 }
@@ -162,8 +203,10 @@ type Placement = {
   etaMinutes: number;
   createdAt: string;
   paymentStatus: string;
-  loyalty: { points: number } | null;
+  loyalty: { delta: number } | null;
   source: PosSource;
+  redeemPoints: number;
+  pointsDiscount: number;
 };
 
 /** Inserts the order and its side effects in one transaction, retrying only
@@ -176,19 +219,19 @@ async function placeOrder(db: D1Database, p: Placement): Promise<number> {
         `INSERT INTO orders
            (id, order_number, user_id, cafe_id, mode, payment, payment_status, time_slot, items,
             subtotal, discount, total, promo_code, eta_minutes, created_at, idempotency_key,
-            status, table_id, pos_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)`,
+            status, table_id, pos_source, note, redeem_points, points_discount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?, ?, ?, ?)`,
       ).bind(
         p.id, orderNumber, p.userId, p.input.cafeId, p.input.mode, p.input.payment, p.paymentStatus,
         p.input.timeSlot, JSON.stringify(p.items), p.subtotal, p.discount, p.total, p.promoCode,
         p.etaMinutes, p.createdAt, p.input.idempotencyKey ?? null,
-        p.input.tableId ?? null, p.source,
+        p.input.tableId ?? null, p.source, p.input.note ?? null, p.redeemPoints, p.pointsDiscount,
       ),
       ...(p.loyalty
         ? [
             db.prepare(
-              "UPDATE users SET points = points + ?, coffee_stamps = (coffee_stamps + 1) % 8 WHERE id = ?",
-            ).bind(p.loyalty.points, p.userId),
+              "UPDATE users SET points = MAX(0, points + ?), coffee_stamps = (coffee_stamps + 1) % 8 WHERE id = ?",
+            ).bind(p.loyalty.delta, p.userId),
           ]
         : []),
       // A placed order consumes the persisted cart and its promo.

@@ -32,7 +32,7 @@ export function ProductCard({ item }: { item: MenuItemDTO }) {
       </Text>
       <HStack className="justify-between items-center mt-1">
         <Text className="text-[14px] font-bold text-ink">{taka(item.price)}</Text>
-        <Box className="size- rounded-full bg-caramel items-center justify-center">
+        <Box className="size-6 rounded-full bg-caramel items-center justify-center">
           <Icon name="plus" size={13} color={brand.onDark} />
         </Box>
       </HStack>
@@ -59,7 +59,7 @@ export function MenuRow({ item }: { item: MenuItemDTO }) {
         </Text>
         <Text className="text-[13px] font-bold text-ink mt-0.5">{taka(item.price)}</Text>
       </Box>
-      <Box className="size- rounded-full bg-caramel items-center justify-center">
+      <Box className="size-7 rounded-full bg-caramel items-center justify-center">
         <Icon name="plus" size={15} color={brand.onDark} />
       </Box>
     </Pressable>

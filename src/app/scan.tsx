@@ -66,7 +66,7 @@ export default function ScanRoute() {
   return (
     <Screen className="pb-6">
       <Box className="items-center mt-10">
-        <Box className="size- rounded-xl bg-caramel-tint items-center justify-center">
+        <Box className="size-24 rounded-xl bg-caramel-tint items-center justify-center">
           <Illustration name="cup" size={72} />
         </Box>
         <Text className="text-[12px] font-bold text-caramel tracking-[2px] mt-6">SCAN SUCCESSFUL</Text>

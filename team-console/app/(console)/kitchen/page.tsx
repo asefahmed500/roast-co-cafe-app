@@ -86,6 +86,7 @@ function Ticket({
               {order.tableLabel ?? "Takeaway"}
             </Badge>
             {order.mode === "dine" && !order.tableLabel ? <Badge variant="outline">Dine-in</Badge> : null}
+            {order.paymentStatus === "paid" ? <Badge variant="secondary">Paid</Badge> : null}
             {order.status === "received" && age < 2 ? <Badge>New</Badge> : null}
           </div>
           <span
@@ -108,6 +109,12 @@ function Ticket({
             </li>
           ))}
         </ul>
+
+        {order.note ? (
+          <p className="rounded-md bg-muted px-2.5 py-1.5 text-xs">
+            <span className="font-medium">Note:</span> {order.note}
+          </p>
+        ) : null}
 
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">

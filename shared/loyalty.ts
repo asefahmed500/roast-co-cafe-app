@@ -22,3 +22,20 @@ export function pointsToNextTier(points: number): number {
 }
 
 export const STAMPS_PER_REWARD = 8;
+
+/**
+ * Redemption: points are spent in fixed steps and 10 points buy ৳1, so the
+ * earn rate (1 point per ৳1) returns roughly 10% of past spend as credit.
+ */
+export const REDEEM_STEP = 100;
+export const TAKA_PER_POINT = 0.1;
+
+export function pointsToTaka(points: number): number {
+  return Math.floor(points * TAKA_PER_POINT);
+}
+
+/** Largest redeemable amount for a user, capped by the order total. */
+export function maxRedeemable(points: number, total: number): number {
+  const usable = Math.min(points, Math.floor(total / TAKA_PER_POINT / REDEEM_STEP) * REDEEM_STEP);
+  return Math.floor(usable / REDEEM_STEP) * REDEEM_STEP;
+}
