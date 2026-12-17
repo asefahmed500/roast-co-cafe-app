@@ -22,6 +22,9 @@ export const cardShadow: ViewStyle = {
   elevation: 4,
 };
 
+/** The app column: full width on phones, a centred column on tablets/desktop. */
+const APP_MAX_WIDTH = 520;
+
 export function Screen({
   children,
   scroll = false,
@@ -34,8 +37,8 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Box className="flex-1 bg-background">
-      <SafeAreaView style={{ flex: 1 }}>
+    <Box className="flex-1 bg-background items-center">
+      <SafeAreaView style={{ flex: 1, width: "100%", maxWidth: APP_MAX_WIDTH, alignSelf: "center" }}>
         {scroll ? (
           <ScrollView
             className="flex-1"

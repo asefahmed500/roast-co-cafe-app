@@ -24,6 +24,10 @@ export default function AppTabsLayout() {
           paddingBottom: 12,
           borderTopLeftRadius: 16,
           borderTopRightRadius: 16,
+          // Keep the bar in the same centred column as the screens on web/tablet.
+          maxWidth: 520,
+          width: "100%",
+          alignSelf: "center",
         },
         tabBarLabelStyle: { fontSize: 10.5, fontWeight: "600" },
       }}
