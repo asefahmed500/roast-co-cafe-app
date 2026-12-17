@@ -47,6 +47,10 @@
 }
 
 @theme inline {
+  /* Geist is loaded as one family with four faces (see src/app/_layout.tsx). */
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Geist", ui-sans-serif, system-ui, sans-serif;
+
   --color-background: rgb(var(--background));
   --color-foreground: rgb(var(--foreground));
   --color-card: rgb(var(--card));

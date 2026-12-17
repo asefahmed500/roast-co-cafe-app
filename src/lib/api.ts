@@ -93,6 +93,8 @@ export const api = {
     request<CartDTO>("/api/cart", { method: "PUT", body: { lines, promoCode } }),
 
   createOrder: (input: CreateOrderInput) => request<OrderDTO>("/api/orders", { method: "POST", body: input }),
+  cancelOrder: (id: string) =>
+    request<{ order: OrderDTO }>(`/api/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   orders: () => request<{ orders: OrderDTO[] }>("/api/orders"),
   order: (id: string) => request<{ order: OrderDTO }>(`/api/orders/${encodeURIComponent(id)}`),
 };

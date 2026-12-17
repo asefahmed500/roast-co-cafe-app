@@ -22,8 +22,8 @@ export default function AppTabsLayout() {
           height: 76,
           paddingTop: 8,
           paddingBottom: 12,
-          borderTopLeftRadius: 26,
-          borderTopRightRadius: 26,
+          borderTopLeftRadius: 16,
+          borderTopRightRadius: 16,
         },
         tabBarLabelStyle: { fontSize: 10.5, fontWeight: "600" },
       }}

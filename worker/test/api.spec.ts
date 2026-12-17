@@ -165,6 +165,53 @@ describe("public API", () => {
     expect(stolen.status).toBe(404);
   });
 
+  it("exposes readiness and lets a customer cancel only before the kitchen starts", async () => {
+    const ready = await api<{ ok: boolean; db: string }>("/api/ready");
+    expect(ready.status).toBe(200);
+    expect(ready.data).toEqual({ ok: true, db: "up" });
+
+    const registered = await api<{ token: string }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Cancel Tester",
+        email: `cancel${Date.now()}@example.com`,
+        password: "Password123!",
+      }),
+    });
+    const token = registered.data.token;
+    const place = () =>
+      api<{ id: string }>("/api/orders", {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          cafeId: "gulshan-2",
+          mode: "pickup",
+          payment: "cash",
+          timeSlot: "ASAP",
+          items: [{ id: "espresso", qty: 1, note: "" }],
+        }),
+      });
+
+    const first = await place();
+    expect(first.status).toBe(201);
+    const cancelled = await api<{ order: { status: string } }>(`/api/orders/${first.data.id}/cancel`, {
+      method: "POST",
+      token,
+    });
+    expect(cancelled.data.order.status).toBe("cancelled");
+    // Cancelling twice (or after the kitchen starts) is a conflict.
+    expect((await api(`/api/orders/${first.data.id}/cancel`, { method: "POST", token })).status).toBe(409);
+
+    const second = await place();
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    await api(`/api/staff/orders/${second.data.id}/status`, {
+      method: "PATCH",
+      token: staff,
+      body: JSON.stringify({ status: "brewing" }),
+    });
+    expect((await api(`/api/orders/${second.data.id}/cancel`, { method: "POST", token })).status).toBe(409);
+  });
+
   it("rate limits repeated auth attempts", async () => {
     let last = 0;
     for (let attempt = 0; attempt < 14; attempt++) {

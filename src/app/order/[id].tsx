@@ -31,6 +31,9 @@ export default function OrderTrackingRoute() {
   const { item } = useCatalog();
   const [order, setOrder] = useState<OrderDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +58,20 @@ export default function OrderTrackingRoute() {
 
   if (error && !order) return <ErrorView message={error} onRetry={() => router.replace("/order-history")} />;
   if (!order) return <LoadingView label="Finding your order…" />;
+
+  const cancel = async () => {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const result = await api.cancelOrder(order.id);
+      setOrder(result.order);
+      setConfirmingCancel(false);
+    } catch (caught) {
+      setCancelError(errorMessage(caught));
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const currentIndex = order.status === "cancelled" ? -1 : STEPS.indexOf(order.status);
   const fraction = PROGRESS[order.status] ?? 0.1;
@@ -127,8 +144,8 @@ export default function OrderTrackingRoute() {
           </Text>
         </Box>
 
-        <Box className="bg-card rounded-2xl p-3.5 mt-5 flex-row items-center gap-3" style={cardShadow}>
-          <Box className="w-11 h-11 rounded-2xl bg-latte items-center justify-center">
+        <Box className="bg-card rounded-xl p-3.5 mt-5 flex-row items-center gap-3" style={cardShadow}>
+          <Box className="w-11 h-11 rounded-xl bg-latte items-center justify-center">
             <Illustration name={firstItem?.illustration ?? "cup"} size={34} />
           </Box>
           <Box className="flex-1">
@@ -142,6 +159,21 @@ export default function OrderTrackingRoute() {
         </Box>
 
         <Box className="gap-2 mt-4">
+          {order.status === "received" ? (
+            confirmingCancel ? (
+              <HStack className="gap-2">
+                <Box className="flex-1">
+                  <PrimaryButton label="Keep order" variant="outline" onPress={() => setConfirmingCancel(false)} />
+                </Box>
+                <Box className="flex-1">
+                  <PrimaryButton label="Yes, cancel" variant="soft" onPress={() => void cancel()} loading={cancelling} />
+                </Box>
+              </HStack>
+            ) : (
+              <PrimaryButton label="Cancel order" variant="outline" onPress={() => setConfirmingCancel(true)} />
+            )
+          ) : null}
+          {cancelError ? <Text className="text-[11.5px] text-destructive text-center">{cancelError}</Text> : null}
           <PrimaryButton label="Back to home" variant="outline" onPress={() => router.replace("/(app)/home")} />
         </Box>
         <Box className="h-4" />

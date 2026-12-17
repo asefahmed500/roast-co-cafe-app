@@ -76,6 +76,16 @@ app.get("/api/health", (c) =>
   c.json({ ok: true, service: "roast-co-api", now: new Date().toISOString() }),
 );
 
+/** Readiness: unlike liveness, this proves the database is reachable. */
+app.get("/api/ready", async (c) => {
+  try {
+    await first(c.env.DB, "SELECT 1 AS ok", []);
+    return c.json({ ok: true, db: "up" });
+  } catch {
+    return c.json({ ok: false, db: "down" }, 503);
+  }
+});
+
 app.post("/api/auth/register", async (c) => {
   if (!(await allow(c.env.DB, `register:${clientIp(c)}`, 8, 3_600_000))) throw errors.tooMany();
   const input = parseOrThrow(registerSchema, await jsonBody(c));
@@ -294,6 +304,18 @@ app.get("/api/orders/:id", requireAuth, async (c) => {
   );
   if (!row || row.user_id !== c.get("user")!.id) throw errors.notFound("Order not found");
   return c.json<{ order: OrderDTO }>({ order: toOrderDTO(row) });
+});
+
+/** Customers may cancel their own order, but only before the kitchen starts. */
+app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
+  const row = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [c.req.param("id")]);
+  if (!row || row.user_id !== c.get("user")!.id) throw errors.notFound("Order not found");
+  if (row.status !== "received") {
+    throw errors.conflict("The kitchen already started this order, so it can no longer be cancelled");
+  }
+  await run(c.env.DB, "UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'received'", [row.id]);
+  const updated = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [row.id]);
+  return c.json<{ order: OrderDTO }>({ order: toOrderDTO(updated!) });
 });
 
 /* ------------------------- team & partner routes ------------------------ */

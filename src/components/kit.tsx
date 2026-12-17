@@ -125,7 +125,7 @@ export function PrimaryButton({
       variant={buttonVariant}
       onPress={onPress}
       disabled={disabled || loading}
-      className={`h-[52px] rounded-[26px] ${variant === "outline" ? "bg-transparent border-line" : ""} ${variant === "caramel" ? "bg-caramel" : ""} ${className}`}
+      className={`h-[52px] rounded-xl ${variant === "outline" ? "bg-transparent border-line" : ""} ${variant === "caramel" ? "bg-caramel" : ""} ${className}`}
     >
       {loading ? (
         <ButtonSpinner color={textColor} />
@@ -146,8 +146,8 @@ export function Field({
   return (
     <Box className="mb-4">
       <Text className="text-[13px] font-bold text-ink mb-2">{label}</Text>
-      <Input className={`h-[52px] rounded-2xl bg-card ${error ? "border-destructive" : "border-line"}`}>
-        <InputField placeholderTextColor={brand.placeholder} className="text-[15px] text-ink px-4" {...props} />
+      <Input className={`h-[52px] rounded-xl bg-card ${error ? "border-destructive" : "border-line"}`}>
+        <InputField placeholderTextColor={brand.placeholder} className="font-body text-[15px] text-ink px-4" {...props} />
       </Input>
       {error ? (
         <Text className="text-[11.5px] text-destructive mt-1.5">{error}</Text>
@@ -164,7 +164,7 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      className={`px-4 py-2 rounded-full ${active ? "bg-primary" : "bg-card border border-line"}`}
+      className={`px-4 py-2 rounded-lg ${active ? "bg-primary" : "bg-card border border-line"}`}
     >
       <Text className={`text-[12.5px] font-semibold ${active ? "text-primary-foreground" : "text-ink"}`}>
         {label}
@@ -179,7 +179,7 @@ export function OptionPill({ label, active, onPress }: { label: string; active?:
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      className={`flex-1 py-2.5 rounded-[14px] items-center ${active ? "bg-primary" : "bg-card border border-line"}`}
+      className={`flex-1 py-2.5 rounded-lg items-center ${active ? "bg-primary" : "bg-card border border-line"}`}
     >
       <Text className={`text-[12.5px] font-semibold ${active ? "text-primary-foreground" : "text-ink"}`}>
         {label}
@@ -259,7 +259,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 export function EmptyView({ title, body, icon = "bag" }: { title: string; body?: string; icon?: IconName }) {
   return (
     <VStack className="flex-1 items-center justify-center gap-2 px-8">
-      <Box className="w-16 h-16 rounded-3xl bg-caramel-tint items-center justify-center mb-2">
+      <Box className="w-16 h-16 rounded-xl bg-caramel-tint items-center justify-center mb-2">
         <Icon name={icon} size={28} color={brand.caramel} />
       </Box>
       <Text className="text-[16px] font-bold text-ink text-center">{title}</Text>

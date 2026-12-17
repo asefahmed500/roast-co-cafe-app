@@ -39,7 +39,7 @@ export default function ChooseCafeRoute() {
               accessibilityRole="radio"
               accessibilityState={{ selected: active }}
               onPress={() => setPicked(cafe.id)}
-              className={`flex-row items-center gap-3 rounded-2xl bg-card px-3.5 py-3 mb-2.5 border ${active ? "border-caramel" : "border-line"}`}
+              className={`flex-row items-center gap-3 rounded-xl bg-card px-3.5 py-3 mb-2.5 border ${active ? "border-caramel" : "border-line"}`}
             >
               <Box className={`w-10 h-10 rounded-full items-center justify-center ${active ? "bg-caramel-tint" : "bg-latte"}`}>
                 <Icon name="pin" size={18} color={active ? brand.caramel : brand.ink} />

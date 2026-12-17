@@ -51,7 +51,7 @@ export default function OrderHistoryRoute() {
               key={order.id}
               accessibilityRole="button"
               onPress={() => router.push(`/order/${order.id}`)}
-              className="bg-card rounded-2xl p-3.5 mb-2.5"
+              className="bg-card rounded-xl p-3.5 mb-2.5"
               style={cardShadow}
             >
               <HStack className="justify-between items-center">

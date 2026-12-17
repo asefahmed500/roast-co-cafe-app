@@ -90,14 +90,14 @@ export default function CheckoutRoute() {
       <TopBar title="Checkout" onBack={() => router.back()} />
 
       <ScrollView className="flex-1 -mx-5 px-5" showsVerticalScrollIndicator={false}>
-        <Box className="flex-row bg-segment rounded-2xl p-1">
+        <Box className="flex-row bg-segment rounded-xl p-1">
           {(["pickup", "dine"] as const).map((entry) => (
             <Pressable
               key={entry}
               accessibilityRole="radio"
               accessibilityState={{ selected: mode === entry }}
               onPress={() => setMode(entry)}
-              className={`flex-1 py-2 rounded-[13px] items-center ${mode === entry ? "bg-primary" : ""}`}
+              className={`flex-1 py-2 rounded-lg items-center ${mode === entry ? "bg-primary" : ""}`}
             >
               <Text className={`text-[12.5px] font-semibold capitalize ${mode === entry ? "text-primary-foreground" : "text-ink"}`}>
                 {entry === "pickup" ? "Pickup" : "Dine-in"}
@@ -108,7 +108,7 @@ export default function CheckoutRoute() {
 
         <Pressable
           onPress={() => router.push("/choose-cafe")}
-          className="flex-row items-center gap-3 bg-card rounded-2xl px-3.5 py-3 mt-3"
+          className="flex-row items-center gap-3 bg-card rounded-xl px-3.5 py-3 mt-3"
           style={cardShadow}
         >
           <Box className="w-10 h-10 rounded-full bg-caramel-tint items-center justify-center">
@@ -142,7 +142,7 @@ export default function CheckoutRoute() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
                 onPress={() => setPayment(entry.value)}
-                className={`flex-row items-center gap-3 h-12 rounded-2xl bg-card px-3.5 border ${active ? "border-caramel" : "border-line"}`}
+                className={`flex-row items-center gap-3 h-12 rounded-xl bg-card px-3.5 border ${active ? "border-caramel" : "border-line"}`}
               >
                 <Icon name={entry.value === "card" ? "card" : "check"} size={16} color={active ? brand.caramel : brand.muted} />
                 <Text className="flex-1 text-[13.5px] font-semibold text-ink">{entry.label}</Text>

@@ -59,8 +59,8 @@ export default function BagRoute() {
               if (!menuItem) return null;
               const unit = unitPriceFor(menuItem.price, line.options);
               return (
-                <HStack key={line.key} className="items-center gap-3 bg-card rounded-2xl p-2.5 mb-2.5" style={cardShadow}>
-                  <Box className="w-12 h-12 rounded-2xl items-center justify-center" style={{ backgroundColor: menuItem.tint }}>
+                <HStack key={line.key} className="items-center gap-3 bg-card rounded-xl p-2.5 mb-2.5" style={cardShadow}>
+                  <Box className="w-12 h-12 rounded-xl items-center justify-center" style={{ backgroundColor: menuItem.tint }}>
                     <Illustration name={menuItem.illustration} size={38} />
                   </Box>
                   <Box className="flex-1 min-w-0">
@@ -78,7 +78,7 @@ export default function BagRoute() {
             })}
 
             {promo ? (
-              <HStack className="items-center justify-between rounded-2xl border border-dashed border-line-strong px-4 py-3 mt-1">
+              <HStack className="items-center justify-between rounded-xl border border-dashed border-line-strong px-4 py-3 mt-1">
                 <HStack className="items-center gap-2.5">
                   <Text className="text-[13px] font-bold text-caramel">{promo.code}</Text>
                 </HStack>
@@ -94,12 +94,12 @@ export default function BagRoute() {
               </HStack>
             ) : (
               <HStack className="items-center gap-2 mt-1">
-                <Input className="flex-1 h-11 rounded-2xl bg-card border-line">
+                <Input className="flex-1 h-11 rounded-xl bg-card border-line">
                   <InputField
                     placeholder="Promo code (try COFFEE10)"
                     placeholderTextColor={brand.placeholder}
                     autoCapitalize="characters"
-                    className="text-[13px] text-ink"
+                    className="font-body text-[13px] text-ink"
                     value={code}
                     onChangeText={setCode}
                     onSubmitEditing={() => void apply()}

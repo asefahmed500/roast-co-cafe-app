@@ -36,7 +36,7 @@ export default function MenuRoute() {
       />
 
       {table ? (
-        <HStack className="items-center gap-2 mb-3 rounded-2xl bg-caramel-tint px-3.5 py-2.5">
+        <HStack className="items-center gap-2 mb-3 rounded-xl bg-caramel-tint px-3.5 py-2.5">
           <Icon name="table" size={16} color={brand.caramel} />
           <Text className="flex-1 text-[12.5px] font-semibold text-ink">
             Dine-in · {table.label} at {table.cafeName}
@@ -45,11 +45,11 @@ export default function MenuRoute() {
       ) : null}
 
       <Box className="relative">
-        <Input className="h-11 rounded-2xl bg-card border-line">
+        <Input className="h-11 rounded-xl bg-card border-line">
           <InputField
             placeholder="Search the menu…"
             placeholderTextColor={brand.placeholder}
-            className="text-[13px] pl-9 text-ink"
+            className="font-body text-[13px] pl-9 text-ink"
             value={query}
             onChangeText={setQuery}
             accessibilityLabel="Search the menu"

@@ -7,8 +7,8 @@ import type {
   PosSource,
 } from "../../../shared/types";
 import { unitPriceFor } from "../../../shared/pricing";
-import { POINTS_PER_TAKA, tierFor } from "../../../shared/loyalty";
-import { all, first, run, type MenuRow, type OrderRow } from "./db";
+import { POINTS_PER_TAKA } from "../../../shared/loyalty";
+import { all, first, type MenuRow, type OrderRow } from "./db";
 import { errors } from "./errors";
 
 const ETA_BY_SLOT: Record<string, number> = { ASAP: 10, "15 min": 15, "30 min": 30 };
@@ -129,45 +129,15 @@ export async function createOrder(
   const etaMinutes = ETA_BY_SLOT[input.timeSlot] ?? 10;
   const paymentStatus = input.payment === "cash" ? "pay_at_counter" : "pending";
 
-  // Random order numbers with retry avoid the COUNT(*)+1 race on a UNIQUE column.
-  let orderNumber = 0;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    orderNumber = 2400 + (crypto.getRandomValues(new Uint32Array(1))[0] % 7600);
-    try {
-      await run(
-        db,
-        `INSERT INTO orders
-           (id, order_number, user_id, cafe_id, mode, payment, payment_status, time_slot, items,
-            subtotal, discount, total, promo_code, eta_minutes, created_at, idempotency_key,
-            status, table_id, pos_source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)`,
-        [
-          id, orderNumber, userId, input.cafeId, input.mode, input.payment, paymentStatus,
-          input.timeSlot, JSON.stringify(items), subtotal, discount, total, promoCode,
-          etaMinutes, createdAt, input.idempotencyKey ?? null,
-          input.tableId ?? null, options.source ?? "app",
-        ],
-      );
-      break;
-    } catch (error) {
-      if (attempt === 4) throw errors.conflict("Could not allocate an order number. Please retry.");
-      void error;
-    }
-  }
-
   // Loyalty is earned on placement; counter (walk-in) orders never earn it.
-  if (options.awardLoyalty !== false) {
-    const user = await first<{ points: number }>(db, "SELECT points FROM users WHERE id = ?", [userId]);
-    const points = (user?.points ?? 0) + Math.round(total * POINTS_PER_TAKA);
-    await run(
-      db,
-      "UPDATE users SET points = ?, coffee_stamps = (coffee_stamps + 1) % 8, tier = ? WHERE id = ?",
-      [points, tierFor(points), userId],
-    );
-  }
+  const loyalty = options.awardLoyalty !== false ? { points: Math.round(total * POINTS_PER_TAKA) } : null;
 
-  // A placed order consumes the persisted cart and its promo.
-  await run(db, "DELETE FROM carts WHERE user_id = ?", [userId]);
+  // The order, the loyalty update and the cart cleanup are one atomic batch:
+  // either the whole placement lands or nothing does.
+  const orderNumber = await placeOrder(db, {
+    id, userId, input, items, subtotal, discount, total, promoCode, etaMinutes,
+    createdAt, paymentStatus, loyalty, source: options.source ?? "app",
+  });
 
   const row: OrderRow = {
     id, order_number: orderNumber, user_id: userId, cafe_id: input.cafeId,
@@ -178,6 +148,62 @@ export async function createOrder(
     pos_source: options.source ?? "app", table_label: tableLabel, idempotency_key: input.idempotencyKey ?? null,
   };
   return toOrderDTO(row);
+}
+
+type Placement = {
+  id: string;
+  userId: string;
+  input: CreateOrderInput;
+  items: OrderItemDTO[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  promoCode: string | null;
+  etaMinutes: number;
+  createdAt: string;
+  paymentStatus: string;
+  loyalty: { points: number } | null;
+  source: PosSource;
+};
+
+/** Inserts the order and its side effects in one transaction, retrying only
+ *  random order-number collisions on the UNIQUE index. */
+async function placeOrder(db: D1Database, p: Placement): Promise<number> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const orderNumber = 2400 + (crypto.getRandomValues(new Uint32Array(1))[0] % 7600);
+    const statements = [
+      db.prepare(
+        `INSERT INTO orders
+           (id, order_number, user_id, cafe_id, mode, payment, payment_status, time_slot, items,
+            subtotal, discount, total, promo_code, eta_minutes, created_at, idempotency_key,
+            status, table_id, pos_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)`,
+      ).bind(
+        p.id, orderNumber, p.userId, p.input.cafeId, p.input.mode, p.input.payment, p.paymentStatus,
+        p.input.timeSlot, JSON.stringify(p.items), p.subtotal, p.discount, p.total, p.promoCode,
+        p.etaMinutes, p.createdAt, p.input.idempotencyKey ?? null,
+        p.input.tableId ?? null, p.source,
+      ),
+      ...(p.loyalty
+        ? [
+            db.prepare(
+              "UPDATE users SET points = points + ?, coffee_stamps = (coffee_stamps + 1) % 8 WHERE id = ?",
+            ).bind(p.loyalty.points, p.userId),
+          ]
+        : []),
+      // A placed order consumes the persisted cart and its promo.
+      db.prepare("DELETE FROM carts WHERE user_id = ?").bind(p.userId),
+    ];
+    try {
+      await db.batch(statements);
+      return orderNumber;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Retry only the random order-number collision, never a real write error.
+      if (attempt === 4 || !/UNIQUE/i.test(message) || !/order_number/i.test(message)) throw error;
+    }
+  }
+  throw errors.conflict("Could not allocate an order number. Please retry.");
 }
 
 /**

@@ -60,7 +60,7 @@ export default function ProfileRoute() {
         <CircleButton icon="gear" label="Café settings" onPress={() => router.push("/choose-cafe")} />
       </HStack>
 
-      <Box className="rounded-[24px] bg-primary p-4.5 mt-4 p-5">
+      <Box className="rounded-xl bg-primary mt-4 p-5">
         <Text className="text-[11px] font-bold tracking-[1.5px] text-caramel">POINTS</Text>
         <Text className="text-[32px] font-bold tracking-tight text-primary-foreground mt-0.5">
           {points.toLocaleString("en-US")}
@@ -79,7 +79,7 @@ export default function ProfileRoute() {
           {stamps} of {STAMPS_PER_REWARD}
         </Text>
       </HStack>
-      <Box className="bg-card rounded-[20px] p-3.5 grid grid-cols-4 gap-2.5 items-center justify-items-center">
+      <Box className="bg-card rounded-xl p-3.5 flex-row flex-wrap gap-2.5 items-center justify-center">
         {Array.from({ length: STAMPS_PER_REWARD }).map((_, index) => (
           <Box
             key={index}
@@ -102,7 +102,7 @@ export default function ProfileRoute() {
             key={entry.label}
             accessibilityRole="button"
             onPress={entry.onPress}
-            className="flex-row items-center gap-3 h-[46px] px-3.5 rounded-2xl bg-card"
+            className="flex-row items-center gap-3 h-[46px] px-3.5 rounded-xl bg-card"
           >
             <Icon name={entry.icon} size={17} color={brand.caramel} />
             <Text className="flex-1 text-[13.5px] font-semibold text-ink">{entry.label}</Text>

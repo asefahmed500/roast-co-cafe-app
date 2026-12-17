@@ -84,6 +84,21 @@ test.describe("customer app", () => {
     expect(stored).toContain("Table 2");
   });
 
+  test("a fresh order can be cancelled from tracking", async ({ page }) => {
+    await isolateRateLimit(page);
+    await signInCustomerDemo(page);
+    await page.getByText("Caramel Latte").first().click();
+    await page.getByText("Add to bag", { exact: false }).click();
+    await page.getByText(/Checkout ·/).last().click();
+    await page.getByText("Place order", { exact: false }).click();
+    await expect(page.getByText(/Order #\d+/).first()).toBeVisible();
+
+    await page.getByText("Cancel order", { exact: true }).click();
+    await page.getByText("Yes, cancel").click();
+    await expect(page.getByText("Cancelled").first()).toBeVisible();
+    await expect(page.getByText("Cancel order", { exact: true })).toHaveCount(0);
+  });
+
   test("an invalid QR token shows a recoverable error", async ({ page }) => {
     await isolateRateLimit(page);
     await page.goto(`${APP_URL}/scan?t=not-a-real-table`);

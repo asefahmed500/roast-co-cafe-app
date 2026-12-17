@@ -51,7 +51,7 @@ export default function ItemDetailRoute() {
 
   return (
     <Box className="flex-1 bg-background">
-      <Box className="h-[250px] rounded-b-[38px] relative overflow-hidden" style={{ backgroundColor: menuItem.tint }}>
+      <Box className="h-[250px] rounded-b-2xl relative overflow-hidden" style={{ backgroundColor: menuItem.tint }}>
         <Box className="absolute inset-0 items-center justify-center" pointerEvents="none">
           <Box className="absolute w-[190px] h-[190px] rounded-full bg-on-dark/45" />
           <Box className="mt-4">

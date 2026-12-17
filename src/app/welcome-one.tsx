@@ -11,7 +11,7 @@ import { PrimaryButton, Screen } from "@/components/kit";
 export default function WelcomeOneRoute() {
   return (
     <Screen padded={false} contentStyle={{ paddingBottom: 28 }}>
-      <Box className="mx-4 mt-2 h-[330px] rounded-[34px] bg-latte items-center justify-center overflow-hidden">
+      <Box className="mx-4 mt-2 h-[330px] rounded-xl bg-latte items-center justify-center overflow-hidden">
         <Box className="absolute w-[300px] h-[300px] rounded-full bg-on-dark/35" />
         <Box className="absolute w-[210px] h-[210px] rounded-full bg-on-dark/40" />
         <Illustration name="cup" size={190} />

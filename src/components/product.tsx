@@ -20,10 +20,10 @@ export function ProductCard({ item }: { item: MenuItemDTO }) {
       accessibilityRole="button"
       accessibilityLabel={`${item.name}, ${taka(item.price)}`}
       onPress={() => open(item.id)}
-      className="w-[152px] bg-card rounded-[20px] p-2.5"
+      className="w-[152px] bg-card rounded-xl p-2.5"
       style={cardShadow}
     >
-      <Box className="h-[92px] rounded-[15px] items-center justify-center" style={{ backgroundColor: item.tint }}>
+      <Box className="h-[92px] rounded-lg items-center justify-center" style={{ backgroundColor: item.tint }}>
         <Illustration name={item.illustration} size={74} />
       </Box>
       <Text className="text-[13.5px] font-bold text-ink mt-2" numberOfLines={1}>
@@ -45,10 +45,10 @@ export function MenuRow({ item }: { item: MenuItemDTO }) {
       accessibilityRole="button"
       accessibilityLabel={`${item.name}, ${taka(item.price)}`}
       onPress={() => open(item.id)}
-      className="flex-row items-center gap-3 bg-card rounded-2xl p-2.5 mb-2.5"
+      className="flex-row items-center gap-3 bg-card rounded-xl p-2.5 mb-2.5"
       style={cardShadow}
     >
-      <Box className="w-14 h-14 rounded-2xl items-center justify-center" style={{ backgroundColor: item.tint }}>
+      <Box className="w-14 h-14 rounded-xl items-center justify-center" style={{ backgroundColor: item.tint }}>
         <Illustration name={item.illustration} size={44} />
       </Box>
       <Box className="flex-1 min-w-0">
