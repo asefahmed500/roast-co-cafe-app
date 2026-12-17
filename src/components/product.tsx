@@ -9,6 +9,7 @@ import { Illustration } from "./illustrations";
 import { Icon } from "./icons";
 import { cardShadow } from "./kit";
 import { taka } from "@/lib/format";
+import { tintClass } from "@/lib/tint";
 import { brand } from "@/theme";
 import type { MenuItemDTO } from "../../shared/types";
 
@@ -23,7 +24,7 @@ export function ProductCard({ item }: { item: MenuItemDTO }) {
       className="w-[152px] bg-card rounded-xl p-2.5"
       style={cardShadow}
     >
-      <Box className="h-[92px] rounded-lg items-center justify-center" style={{ backgroundColor: item.tint }}>
+      <Box className={`h-[92px] rounded-lg items-center justify-center ${tintClass(item.tint)}`}>
         <Illustration name={item.illustration} size={74} />
       </Box>
       <Text className="text-[13.5px] font-bold text-ink mt-2" numberOfLines={1}>
@@ -31,7 +32,7 @@ export function ProductCard({ item }: { item: MenuItemDTO }) {
       </Text>
       <HStack className="justify-between items-center mt-1">
         <Text className="text-[14px] font-bold text-ink">{taka(item.price)}</Text>
-        <Box className="w-6 h-6 rounded-full bg-caramel items-center justify-center">
+        <Box className="size- rounded-full bg-caramel items-center justify-center">
           <Icon name="plus" size={13} color={brand.onDark} />
         </Box>
       </HStack>
@@ -48,7 +49,7 @@ export function MenuRow({ item }: { item: MenuItemDTO }) {
       className="flex-row items-center gap-3 bg-card rounded-xl p-2.5 mb-2.5"
       style={cardShadow}
     >
-      <Box className="w-14 h-14 rounded-xl items-center justify-center" style={{ backgroundColor: item.tint }}>
+      <Box className={`size-14 rounded-xl items-center justify-center ${tintClass(item.tint)}`}>
         <Illustration name={item.illustration} size={44} />
       </Box>
       <Box className="flex-1 min-w-0">
@@ -58,7 +59,7 @@ export function MenuRow({ item }: { item: MenuItemDTO }) {
         </Text>
         <Text className="text-[13px] font-bold text-ink mt-0.5">{taka(item.price)}</Text>
       </Box>
-      <Box className="w-7 h-7 rounded-full bg-caramel items-center justify-center">
+      <Box className="size- rounded-full bg-caramel items-center justify-center">
         <Icon name="plus" size={15} color={brand.onDark} />
       </Box>
     </Pressable>

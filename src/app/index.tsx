@@ -31,7 +31,7 @@ export default function SplashRoute() {
 
   return (
     <Box className="flex-1 bg-primary items-center justify-center">
-      <Box className="w-24 h-24 rounded-xl bg-caramel items-center justify-center mb-6">
+      <Box className="size- rounded-xl bg-caramel items-center justify-center mb-6">
         <Illustration name="bean" size={60} />
       </Box>
       <Text className="text-[30px] font-bold tracking-tight text-primary-foreground">Roast &amp; Co.</Text>

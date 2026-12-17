@@ -10,7 +10,7 @@ import { PrimaryButton, Screen } from "@/components/kit";
 /** Welcome 1 of 2: illustrated onboarding, per the reference sheet. */
 export default function WelcomeOneRoute() {
   return (
-    <Screen padded={false} contentStyle={{ paddingBottom: 28 }}>
+    <Screen padded={false} className="pb-7">
       <Box className="mx-4 mt-2 h-[330px] rounded-xl bg-latte items-center justify-center overflow-hidden">
         <Box className="absolute w-[300px] h-[300px] rounded-full bg-on-dark/35" />
         <Box className="absolute w-[210px] h-[210px] rounded-full bg-on-dark/40" />

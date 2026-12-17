@@ -1,6 +1,6 @@
 /** Small building blocks shared by every screen, styled with the brand tokens. */
 import React from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import type { ViewStyle } from "react-native";
 import { Box } from "@/components/ui/box";
 import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
@@ -22,36 +22,33 @@ export const cardShadow: ViewStyle = {
   elevation: 4,
 };
 
-/** The app column: full width on phones, a centred column on tablets/desktop. */
-const APP_MAX_WIDTH = 520;
-
 export function Screen({
   children,
   scroll = false,
   padded = true,
-  contentStyle,
+  className = "",
 }: {
   children: React.ReactNode;
   scroll?: boolean;
   padded?: boolean;
-  contentStyle?: StyleProp<ViewStyle>;
+  className?: string;
 }) {
   return (
     <Box className="flex-1 bg-background items-center">
-      <SafeAreaView style={{ flex: 1, width: "100%", maxWidth: APP_MAX_WIDTH, alignSelf: "center" }}>
-        {scroll ? (
-          <ScrollView
-            className="flex-1"
-            contentContainerStyle={[{ flexGrow: 1, paddingBottom: 32 }, contentStyle]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
-        ) : (
-          <Box className={`flex-1 ${padded ? "px-5" : ""}`} style={contentStyle}>
-            {children}
-          </Box>
-        )}
+      <SafeAreaView style={{ flex: 1, width: "100%" }}>
+        <Box className={`flex-1 w-full max-w-[520px] ${padded ? "px-5" : ""} ${className}`}>
+          {scroll ? (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={{ flexGrow: 1, paddingBottom: 32 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            children
+          )}
+        </Box>
       </SafeAreaView>
     </Box>
   );
@@ -75,7 +72,7 @@ export function CircleButton({
       accessibilityRole="button"
       accessibilityLabel={label ?? icon}
       onPress={onPress}
-      className={`w-10 h-10 rounded-full items-center justify-center ${background}`}
+      className={`size- rounded-full items-center justify-center ${background}`}
       style={tone === "light" ? cardShadow : undefined}
     >
       <Icon name={icon} size={18} color={color} />
@@ -200,7 +197,7 @@ export function Stepper({
   onChange: (value: number) => void;
   compact?: boolean;
 }) {
-  const size = compact ? "w-7 h-7" : "w-9 h-9";
+  const size = compact ? "size-" : "size-";
   return (
     <HStack className="items-center gap-3">
       <Pressable
@@ -262,7 +259,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 export function EmptyView({ title, body, icon = "bag" }: { title: string; body?: string; icon?: IconName }) {
   return (
     <VStack className="flex-1 items-center justify-center gap-2 px-8">
-      <Box className="w-16 h-16 rounded-xl bg-caramel-tint items-center justify-center mb-2">
+      <Box className="size- rounded-xl bg-caramel-tint items-center justify-center mb-2">
         <Icon name={icon} size={28} color={brand.caramel} />
       </Box>
       <Text className="text-[16px] font-bold text-ink text-center">{title}</Text>

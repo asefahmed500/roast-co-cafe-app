@@ -23,7 +23,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue, SelectGroup,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { api, ApiError } from "@/lib/api";
@@ -348,6 +348,7 @@ export default function PosPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+<SelectGroup>
                     <SelectItem value="none">Takeaway / counter</SelectItem>
                     {tables.map((table) => (
                       <SelectItem key={table.id} value={table.id}>
@@ -355,7 +356,8 @@ export default function PosPage() {
                         {table.openOrders ? ` · ${table.openOrders} open` : ""}
                       </SelectItem>
                     ))}
-                  </SelectContent>
+                  </SelectGroup>
+</SelectContent>
                 </Select>
               </Field>
 
@@ -366,12 +368,14 @@ export default function PosPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+<SelectGroup>
                     {PAYMENTS.map((entry) => (
                       <SelectItem key={entry.value} value={entry.value}>
                         {entry.label}
                       </SelectItem>
                     ))}
-                  </SelectContent>
+                  </SelectGroup>
+</SelectContent>
                 </Select>
               </Field>
 
@@ -421,12 +425,14 @@ export default function PosPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+<SelectGroup>
                       {SIZES.map((entry) => (
                         <SelectItem key={entry} value={entry}>
                           {entry}
                         </SelectItem>
                       ))}
-                    </SelectContent>
+                    </SelectGroup>
+</SelectContent>
                   </Select>
                 </Field>
                 <Field>
@@ -436,12 +442,14 @@ export default function PosPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+<SelectGroup>
                       {MILKS.map((entry) => (
                         <SelectItem key={entry} value={entry}>
                           {entry}
                         </SelectItem>
                       ))}
-                    </SelectContent>
+                    </SelectGroup>
+</SelectContent>
                   </Select>
                 </Field>
               </>

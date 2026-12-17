@@ -122,7 +122,7 @@ export default function OrderTrackingRoute() {
                   <Box className="absolute left-[11px] top-6 bottom-0 w-0.5 bg-line" />
                 ) : null}
                 <Box
-                  className={`w-6 h-6 rounded-full items-center justify-center z-10 ${
+                  className={`size- rounded-full items-center justify-center z-10 ${
                     done ? "bg-sage" : active ? "bg-caramel" : "bg-card border-2 border-line"
                   }`}
                 >
@@ -145,7 +145,7 @@ export default function OrderTrackingRoute() {
         </Box>
 
         <Box className="bg-card rounded-xl p-3.5 mt-5 flex-row items-center gap-3" style={cardShadow}>
-          <Box className="w-11 h-11 rounded-xl bg-latte items-center justify-center">
+          <Box className="size- rounded-xl bg-latte items-center justify-center">
             <Illustration name={firstItem?.illustration ?? "cup"} size={34} />
           </Box>
           <Box className="flex-1">

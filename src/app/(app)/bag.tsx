@@ -21,6 +21,7 @@ import { useCart } from "@/context/cart";
 import { useCatalog } from "@/context/catalog";
 import { errorMessage } from "@/lib/api";
 import { taka } from "@/lib/format";
+import { tintClass } from "@/lib/tint";
 import { unitPriceFor } from "../../../shared/pricing";
 import { brand } from "@/theme";
 
@@ -60,7 +61,7 @@ export default function BagRoute() {
               const unit = unitPriceFor(menuItem.price, line.options);
               return (
                 <HStack key={line.key} className="items-center gap-3 bg-card rounded-xl p-2.5 mb-2.5" style={cardShadow}>
-                  <Box className="w-12 h-12 rounded-xl items-center justify-center" style={{ backgroundColor: menuItem.tint }}>
+                  <Box className={`size-12 rounded-xl items-center justify-center ${tintClass(menuItem.tint)}`}>
                     <Illustration name={menuItem.illustration} size={38} />
                   </Box>
                   <Box className="flex-1 min-w-0">

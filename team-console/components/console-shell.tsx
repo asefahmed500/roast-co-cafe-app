@@ -18,7 +18,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue, SelectGroup,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { useCafe } from "@/lib/cafe";
@@ -114,12 +114,14 @@ export function ConsoleShell({ user, children }: { user: UserDTO; children: Reac
                 <SelectValue placeholder="Café" />
               </SelectTrigger>
               <SelectContent>
+<SelectGroup>
                 {cafes.map((cafe) => (
                   <SelectItem key={cafe.id} value={cafe.id}>
                     {cafe.name}
                   </SelectItem>
                 ))}
-              </SelectContent>
+              </SelectGroup>
+</SelectContent>
             </Select>
             <Button variant="ghost" size="sm" className="md:hidden" onClick={onSignOut} aria-label="Sign out">
               <LogOut />

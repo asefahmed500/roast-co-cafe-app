@@ -22,7 +22,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue, SelectGroup,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -363,12 +363,14 @@ export default function MenuPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+<SelectGroup>
                   {CATEGORIES.map((category) => (
                     <SelectItem key={category} value={category}>
                       {category}
                     </SelectItem>
                   ))}
-                </SelectContent>
+                </SelectGroup>
+</SelectContent>
               </Select>
             </Field>
             <Field orientation="horizontal" className="justify-between rounded-lg border px-3 py-2">

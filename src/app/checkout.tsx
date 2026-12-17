@@ -111,7 +111,7 @@ export default function CheckoutRoute() {
           className="flex-row items-center gap-3 bg-card rounded-xl px-3.5 py-3 mt-3"
           style={cardShadow}
         >
-          <Box className="w-10 h-10 rounded-full bg-caramel-tint items-center justify-center">
+          <Box className="size- rounded-full bg-caramel-tint items-center justify-center">
             <Icon name="pin" size={18} color={brand.caramel} />
           </Box>
           <Box className="flex-1">
@@ -146,7 +146,7 @@ export default function CheckoutRoute() {
               >
                 <Icon name={entry.value === "card" ? "card" : "check"} size={16} color={active ? brand.caramel : brand.muted} />
                 <Text className="flex-1 text-[13.5px] font-semibold text-ink">{entry.label}</Text>
-                <Box className={`w-5 h-5 rounded-full items-center justify-center ${active ? "bg-caramel" : "border border-line"}`}>
+                <Box className={`size- rounded-full items-center justify-center ${active ? "bg-caramel" : "border border-line"}`}>
                   {active ? <Icon name="check" size={12} color={brand.onDark} /> : null}
                 </Box>
               </Pressable>
