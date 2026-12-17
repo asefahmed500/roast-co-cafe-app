@@ -10,6 +10,7 @@ export type {
   OrderStatus,
   PaymentMethod,
   PosSource,
+  PromoDTO,
   Role,
   ScannedTableDTO,
   StaffOrderDTO,

@@ -27,7 +27,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "extra": {
-      "apiUrl": "https://roast-co-api.<your-account>.workers.dev"
+      "apiUrl": "http://127.0.0.1:8787"
     },
     "plugins": [
       "expo-router",

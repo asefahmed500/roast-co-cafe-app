@@ -1,0 +1,246 @@
+/** Team console API: kitchen board, tables & QR, stats, admin menu and POS intake. */
+import { describe, expect, it } from "vitest";
+import { api, signIn } from "./helpers";
+
+describe("team API", () => {
+  it("guards staff routes by role", async () => {
+    const customer = await signIn("maya@roastco.app", "Password123!");
+    expect((await api("/api/staff/orders", { token: customer })).status).toBe(403);
+    expect((await api("/api/staff/orders")).status).toBe(401);
+
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    expect((await api("/api/staff/orders", { token: staff })).status).toBe(200);
+  });
+
+  it("serves the kitchen board and enforces the status flow", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const board = await api<{ orders: Array<{ id: string; status: string; orderNumber: number }> }>(
+      "/api/staff/orders?cafeId=gulshan-2",
+      { token: staff },
+    );
+    expect(board.status).toBe(200);
+    const open = board.data.orders.find((order) => order.status === "received")!;
+    expect(open).toBeTruthy();
+
+    const started = await api<{ order: { status: string } }>(
+      `/api/staff/orders/${open.id}/status`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ status: "brewing" }) },
+    );
+    expect(started.data.order.status).toBe("brewing");
+
+    // brewing → picked_up skips the kitchen's "ready" step.
+    const skipped = await api(
+      `/api/staff/orders/${open.id}/status`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ status: "picked_up" }) },
+    );
+    expect(skipped.status).toBe(409);
+
+    const ready = await api<{ order: { status: string } }>(
+      `/api/staff/orders/${open.id}/status`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ status: "ready" }) },
+    );
+    expect(ready.data.order.status).toBe("ready");
+
+    const served = await api<{ order: { status: string } }>(
+      `/api/staff/orders/${open.id}/status`,
+      { method: "PATCH", token: staff, body: JSON.stringify({ status: "picked_up" }) },
+    );
+    expect(served.data.order.status).toBe("picked_up");
+  });
+
+  it("takes counter orders for walk-in guests and registered customers", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const walkIn = await api<{ posSource: string; tableLabel: string | null }>("/api/staff/orders", {
+      method: "POST",
+      token: staff,
+      body: JSON.stringify({
+        cafeId: "gulshan-2",
+        mode: "dine",
+        payment: "cash",
+        timeSlot: "ASAP",
+        tableId: "gulshan-2-table-1",
+        items: [{ id: "flat-white", qty: 1, note: "Extra hot" }],
+      }),
+    });
+    expect(walkIn.status).toBe(201);
+    expect(walkIn.data.posSource).toBe("pos");
+    expect(walkIn.data.tableLabel).toBe("Table 1");
+
+    const unknownCustomer = await api("/api/staff/orders", {
+      method: "POST",
+      token: staff,
+      body: JSON.stringify({
+        cafeId: "gulshan-2",
+        mode: "pickup",
+        payment: "cash",
+        timeSlot: "ASAP",
+        customerEmail: "nobody@example.com",
+        items: [{ id: "flat-white", qty: 1, note: "" }],
+      }),
+    });
+    expect(unknownCustomer.status).toBe(400);
+  });
+
+  it("manages tables, QR codes and public scan lookup", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const label = `QA ${Date.now()}`;
+    const created = await api<{ table: { id: string; qrToken: string } }>("/api/staff/tables", {
+      method: "POST",
+      token: staff,
+      body: JSON.stringify({ cafeId: "gulshan-2", label, seats: 4 }),
+    });
+    expect(created.status).toBe(201);
+    const table = created.data.table;
+
+    const duplicate = await api("/api/staff/tables", {
+      method: "POST",
+      token: staff,
+      body: JSON.stringify({ cafeId: "gulshan-2", label, seats: 2 }),
+    });
+    expect(duplicate.status).toBe(409);
+
+    const qr = await api<string>(`/api/staff/tables/${table.id}/qr.svg`, { token: staff });
+    expect(qr.status).toBe(200);
+    expect(qr.headers.get("content-type")).toContain("svg");
+
+    // The scan lookup is public: no token needed from the customer's phone.
+    const scanned = await api<{ table: { label: string; cafeName: string } }>(
+      `/api/tables/${table.qrToken}`,
+    );
+    expect(scanned.status).toBe(200);
+    expect(scanned.data.table.label).toBe(label);
+    expect(scanned.data.table.cafeName).toBe("Gulshan 2");
+
+    const updated = await api<{ table: { active: boolean } }>(`/api/staff/tables/${table.id}`, {
+      method: "PATCH",
+      token: staff,
+      body: JSON.stringify({ active: false }),
+    });
+    expect(updated.data.table.active).toBe(false);
+
+    expect((await api(`/api/staff/tables/${table.id}`, { method: "DELETE", token: staff })).status).toBe(200);
+  });
+
+  it("blocks deleting a table that has an open order", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const blocked = await api<{ error: { message: string } }>("/api/staff/tables/gulshan-2-table-1", {
+      method: "DELETE",
+      token: staff,
+    });
+    expect(blocked.status).toBe(409);
+  });
+
+  it("reports today's numbers for the dashboard", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    const stats = await api<{ ordersToday: number; tables: number; openOrders: number }>(
+      "/api/staff/stats?cafeId=gulshan-2",
+      { token: staff },
+    );
+    expect(stats.status).toBe(200);
+    expect(stats.data.tables).toBeGreaterThanOrEqual(8);
+    expect(stats.data.ordersToday).toBeGreaterThan(0);
+  });
+
+  it("restricts menu management to admins and supports the full CRUD", async () => {
+    const staff = await signIn("staff@roastco.app", "Password123!");
+    expect((await api("/api/admin/menu", { token: staff })).status).toBe(403);
+
+    const admin = await signIn("admin@roastco.app", "Password123!");
+    const name = `QA Latte ${Date.now()}`;
+    const created = await api<{ item: { id: string; price: number } }>("/api/admin/menu", {
+      method: "POST",
+      token: admin,
+      body: JSON.stringify({ name, description: "A test item", price: 200, category: "Hot", minutes: 4 }),
+    });
+    expect(created.status).toBe(201);
+
+    const updated = await api<{ item: { price: number } }>(`/api/admin/menu/${created.data.item.id}`, {
+      method: "PUT",
+      token: admin,
+      body: JSON.stringify({ price: 250 }),
+    });
+    expect(updated.data.item.price).toBe(250);
+
+    expect((await api(`/api/admin/menu/${created.data.item.id}`, { method: "DELETE", token: admin })).status).toBe(200);
+    const list = await api<{ items: Array<{ id: string; active: boolean }> }>("/api/admin/menu", { token: admin });
+    expect(list.data.items.find((item) => item.id === created.data.item.id)?.active).toBe(false);
+  });
+
+  it("accepts POS orders only with the shared key", async () => {
+    const body = JSON.stringify({
+      cafeId: "gulshan-2",
+      mode: "pickup",
+      payment: "cash",
+      timeSlot: "ASAP",
+      items: [{ id: "espresso", qty: 2, note: "" }],
+    });
+    expect((await api("/api/pos/orders", { method: "POST", body })).status).toBe(401);
+    expect((await api("/api/pos/orders", { method: "POST", body, posKey: "wrong" })).status).toBe(401);
+
+    const accepted = await api<{ posSource: string; paymentStatus: string; total: number }>(
+      "/api/pos/orders",
+      { method: "POST", body, posKey: "test-pos-key" },
+    );
+    expect(accepted.status).toBe(201);
+    expect(accepted.data.posSource).toBe("pos");
+    expect(accepted.data.paymentStatus).toBe("pay_at_counter");
+    expect(accepted.data.total).toBe(300);
+  });
+
+  it("runs the full lifecycle from app order to kitchen to customer tracking", async () => {
+    const customer = await signIn("maya@roastco.app", "Password123!");
+    const staff = await signIn("staff@roastco.app", "Password123!");
+
+    const placed = await api<{ id: string; status: string; orderNumber: number }>("/api/orders", {
+      method: "POST",
+      token: customer,
+      body: JSON.stringify({
+        cafeId: "gulshan-2",
+        mode: "dine",
+        payment: "bkash",
+        timeSlot: "ASAP",
+        tableId: "gulshan-2-table-2",
+        items: [{ id: "cappuccino", qty: 1, note: "Extra foam" }],
+      }),
+    });
+    expect(placed.status).toBe(201);
+    expect(placed.data.status).toBe("received");
+
+    // The kitchen board is the staff list: the new order is there immediately.
+    const board = await api<{ orders: Array<{ id: string; status: string }> }>(
+      "/api/staff/orders?cafeId=gulshan-2",
+      { token: staff },
+    );
+    expect(board.data.orders.find((order) => order.id === placed.data.id)).toBeTruthy();
+
+    // The kitchen moves it forward; the customer's tracking sees each step.
+    for (const status of ["brewing", "ready", "picked_up"]) {
+      const updated = await api<{ order: { status: string } }>(
+        `/api/staff/orders/${placed.data.id}/status`,
+        { method: "PATCH", token: staff, body: JSON.stringify({ status }) },
+      );
+      expect(updated.data.order.status).toBe(status);
+      const tracked = await api<{ order: { status: string } }>(`/api/orders/${placed.data.id}`, {
+        token: customer,
+      });
+      expect(tracked.data.order.status).toBe(status);
+    }
+
+    // A finished order cannot be moved again.
+    const again = await api(`/api/staff/orders/${placed.data.id}/status`, {
+      method: "PATCH",
+      token: staff,
+      body: JSON.stringify({ status: "brewing" }),
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it("opens a demo session with a stocked cart", async () => {
+    const demo = await api<{ token: string; user: { email: string } }>("/api/auth/demo", { method: "POST" });
+    expect(demo.status).toBe(200);
+    expect(demo.data.user.email).toBe("maya@roastco.app");
+    const cart = await api<{ promoCode: string; lines: unknown[] }>("/api/cart", { token: demo.data.token });
+    expect(cart.data.promoCode).toBe("COFFEE10");
+    expect(cart.data.lines.length).toBeGreaterThan(0);
+  });
+});

@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { api, ApiError, CUSTOMER_URL } from "@/lib/api";
@@ -26,6 +26,7 @@ import type { TableDTO } from "@/lib/types";
 
 export default function TablesPage() {
   const { selectedCafe } = useCafe();
+  const cafeId = selectedCafe?.id;
   const [tables, setTables] = useState<TableDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -37,30 +38,43 @@ export default function TablesPage() {
   const [qrTarget, setQrTarget] = useState<TableDTO | null>(null);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TableDTO | null>(null);
+  const [tick, setTick] = useState(0);
 
   const load = useCallback(async () => {
-    if (!selectedCafe) return;
+    if (!cafeId) return;
     try {
-      const result = await api.tables(selectedCafe.id);
+      const result = await api.tables(cafeId);
       setTables(result.tables);
       setError(null);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not load tables.");
       setTables([]);
     }
-  }, [selectedCafe]);
+  }, [cafeId]);
 
   useEffect(() => {
-    setTables(null);
-    void load();
-  }, [load]);
+    if (!cafeId) return;
+    let cancelled = false;
+    api
+      .tables(cafeId)
+      .then((result) => {
+        if (cancelled) return;
+        setTables(result.tables);
+        setError(null);
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        setError(caught instanceof ApiError ? caught.message : "Could not load tables.");
+        setTables([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cafeId, tick]);
 
   // The QR endpoint is authenticated, so it is fetched as a blob.
   useEffect(() => {
-    if (!qrTarget) {
-      setQrUrl(null);
-      return;
-    }
+    if (!qrTarget) return;
     let cancelled = false;
     let objectUrl: string | null = null;
     api
@@ -93,8 +107,19 @@ export default function TablesPage() {
     setFormOpen(true);
   };
 
+  const openQr = (table: TableDTO) => {
+    setQrUrl(null);
+    setQrTarget(table);
+  };
+
+  const closeQr = (open: boolean) => {
+    if (open) return;
+    setQrTarget(null);
+    setQrUrl(null);
+  };
+
   const save = async () => {
-    if (!selectedCafe) return;
+    if (!cafeId) return;
     const seatCount = Number(seats);
     if (!label.trim() || !Number.isFinite(seatCount) || seatCount < 1) {
       toast.error("Enter a table name and at least one seat.");
@@ -106,7 +131,7 @@ export default function TablesPage() {
         await api.updateTable(editing.id, { label: label.trim(), seats: seatCount });
         toast.success(`${label.trim()} updated`);
       } else {
-        await api.createTable({ cafeId: selectedCafe.id, label: label.trim(), seats: seatCount });
+        await api.createTable({ cafeId, label: label.trim(), seats: seatCount });
         toast.success(`${label.trim()} added`);
       }
       setFormOpen(false);
@@ -156,12 +181,12 @@ export default function TablesPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            <RefreshCw />
+          <Button variant="outline" size="sm" onClick={() => setTick((value) => value + 1)}>
+            <RefreshCw data-icon="inline-start" />
             Refresh
           </Button>
           <Button size="sm" onClick={openCreate}>
-            <Plus />
+            <Plus data-icon="inline-start" />
             Add table
           </Button>
         </div>
@@ -186,7 +211,7 @@ export default function TablesPage() {
             <p className="font-medium">No tables yet</p>
             <p className="text-sm text-muted-foreground">Add your first table to print its QR menu.</p>
             <Button className="mt-2" onClick={openCreate}>
-              <Plus />
+              <Plus data-icon="inline-start" />
               Add table
             </Button>
           </CardContent>
@@ -202,9 +227,7 @@ export default function TablesPage() {
                     <p className="text-xs text-muted-foreground">{table.seats} seats</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {table.openOrders > 0 ? (
-                      <Badge variant="secondary">{table.openOrders} open</Badge>
-                    ) : null}
+                    {table.openOrders > 0 ? <Badge variant="secondary">{table.openOrders} open</Badge> : null}
                     <Switch
                       aria-label={`${table.label} active`}
                       checked={table.active}
@@ -215,8 +238,8 @@ export default function TablesPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="outline" className="h-8" onClick={() => setQrTarget(table)}>
-                    <QrCode />
+                  <Button size="sm" variant="outline" className="h-8" onClick={() => openQr(table)}>
+                    <QrCode data-icon="inline-start" />
                     QR menu
                   </Button>
                   <Button size="icon-sm" variant="ghost" aria-label={`Edit ${table.label}`} onClick={() => openEdit(table)}>
@@ -246,18 +269,18 @@ export default function TablesPage() {
               Each table gets its own QR menu at {selectedCafe?.name ?? "this café"}.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="table-label">Table name</Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="table-label">Table name</FieldLabel>
               <Input
                 id="table-label"
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 placeholder="Table 5"
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="table-seats">Seats</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="table-seats">Seats</FieldLabel>
               <Input
                 id="table-seats"
                 type="number"
@@ -266,8 +289,8 @@ export default function TablesPage() {
                 value={seats}
                 onChange={(event) => setSeats(event.target.value)}
               />
-            </div>
-          </div>
+            </Field>
+          </FieldGroup>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>
               Cancel
@@ -279,7 +302,7 @@ export default function TablesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={qrTarget !== null} onOpenChange={(open) => !open && setQrTarget(null)}>
+      <Dialog open={qrTarget !== null} onOpenChange={closeQr}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{qrTarget?.label} QR menu</DialogTitle>
@@ -288,7 +311,11 @@ export default function TablesPage() {
           <div className="flex flex-col items-center gap-3">
             {qrUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qrUrl} alt={`QR code for ${qrTarget?.label ?? "table"}`} className="size-56 rounded-lg border bg-white p-2" />
+              <img
+                src={qrUrl}
+                alt={`QR code for ${qrTarget?.label ?? "table"}`}
+                className="size-56 rounded-lg border bg-white p-2"
+              />
             ) : (
               <Skeleton className="size-56" />
             )}
@@ -298,13 +325,17 @@ export default function TablesPage() {
           </div>
           <DialogFooter className="sm:justify-center">
             {qrUrl ? (
-              <a href={qrUrl} download={`${qrTarget?.label ?? "table"}-qr.svg`} className={buttonVariants({ variant: "outline" })}>
-                <Download />
+              <a
+                href={qrUrl}
+                download={`${qrTarget?.label ?? "table"}-qr.svg`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Download data-icon="inline-start" />
                 Download QR
               </a>
             ) : null}
             <a href={menuLink} target="_blank" rel="noreferrer" className={buttonVariants()}>
-              <ExternalLink />
+              <ExternalLink data-icon="inline-start" />
               Open menu
             </a>
           </DialogFooter>
@@ -313,7 +344,9 @@ export default function TablesPage() {
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
         title={`Delete ${deleteTarget?.label ?? "table"}?`}
         description="The QR code stops working. Tables with open orders cannot be deleted."
         confirmLabel="Delete table"

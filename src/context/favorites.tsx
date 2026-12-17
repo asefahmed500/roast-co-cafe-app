@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useAuth } from "@/context/auth";
-import { readFavorites, writeFavorites } from "@/lib/storage";
+import { getJson, setJson } from "@/lib/storage";
+
+const FAVORITES_KEY = "roastco.favorites";
 
 type FavoritesContextValue = {
-  ids: string[];
+  favorites: string[];
   isFavorite: (id: string) => boolean;
   toggle: (id: string) => void;
 };
@@ -11,27 +12,29 @@ type FavoritesContextValue = {
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const [ids, setIds] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!user?.id) { setIds([]); return; }
-    void readFavorites(user.id).then((saved) => { if (!cancelled) setIds(saved); });
-    return () => { cancelled = true; };
-  }, [user?.id]);
+    void getJson<string[]>(FAVORITES_KEY).then((stored) => {
+      if (!cancelled && stored) setFavorites(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggle = useCallback((id: string) => {
-    setIds((current) => {
-      const next = current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
-      if (user?.id) void writeFavorites(user.id, next);
+    setFavorites((current) => {
+      const next = current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id];
+      void setJson(FAVORITES_KEY, next);
       return next;
     });
-  }, [user?.id]);
+  }, []);
 
   const value = useMemo<FavoritesContextValue>(
-    () => ({ ids, isFavorite: (id) => ids.includes(id), toggle }),
-    [ids, toggle],
+    () => ({ favorites, isFavorite: (id) => favorites.includes(id), toggle }),
+    [favorites, toggle],
   );
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;

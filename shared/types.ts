@@ -1,19 +1,28 @@
-/** Shared API contracts used by both the Workers API and the Expo client. */
+/**
+ * The single API contract shared by the customer app, the web console and the
+ * Worker. Keep this file framework-free: it must type-check in Expo, Next and
+ * the Workers runtime alike.
+ */
 
-export type Category = "Hot" | "Cold" | "Bakery" | "Tea";
-export type IllustrationName = "cup" | "iced" | "croi" | "cake" | "bean";
+export type Role = "customer" | "staff" | "admin";
 
-export type MenuItemDTO = {
+export type OrderStatus = "received" | "brewing" | "ready" | "picked_up" | "cancelled";
+
+/** Where an order came from: the customer app, the counter till, or a table QR. */
+export type PosSource = "app" | "pos" | "qr";
+
+export type PaymentMethod = "bkash" | "nagad" | "card" | "cash";
+
+export type OrderMode = "pickup" | "dine";
+
+export type UserDTO = {
   id: string;
   name: string;
-  description: string;
-  price: number;
-  illustration: IllustrationName;
-  category: Category;
-  rating: number;
-  reviews: number;
-  minutes: number;
-  tint: string;
+  email: string;
+  role: Role;
+  points: number;
+  tier: string;
+  coffeeStamps: number;
 };
 
 export type CafeDTO = {
@@ -21,58 +30,29 @@ export type CafeDTO = {
   name: string;
   address: string;
   distance: string;
+  openUntil: string;
   tint: string;
 };
 
-export type UserDTO = {
+export type MenuItemDTO = {
   id: string;
-  email: string;
   name: string;
-  points: number;
-  tier: string;
-  coffeeStamps: number;
-  role: Role;
+  description: string;
+  price: number;
+  category: string;
+  illustration: string;
+  rating: number;
+  reviews: number;
+  minutes: number;
+  tint: string;
 };
-
-/** Team roles. Customers can order; staff run the floor; admins configure. */
-export type Role = "customer" | "staff" | "admin";
-
-export type CartSize = "S" | "M" | "L";
-export type CartMilk = "Whole" | "Oat" | "Almond";
-
-export type CartOptions = {
-  size: CartSize;
-  milk: CartMilk;
-};
-
-export type CartLineInput = {
-  id: string;
-  qty: number;
-  note: string;
-  options?: CartOptions;
-};
-
-export type CartDTO = {
-  lines: CartLineInput[];
-  promoCode: string | null;
-  updatedAt: string | null;
-};
-
-export type PromoDTO = {
-  code: string;
-  percent: number;
-};
-
-export type OrderStatus = "received" | "brewing" | "ready" | "picked_up" | "cancelled";
-export type OrderMode = "pickup" | "dine";
-export type PaymentMethod = "bkash" | "nagad" | "card" | "cash";
-export type PosSource = "app" | "pos" | "qr";
 
 export type OrderItemDTO = {
   id: string;
   name: string;
   qty: number;
   note: string;
+  /** Unit price after option surcharges, always recomputed server-side. */
   price: number;
 };
 
@@ -98,7 +78,6 @@ export type OrderDTO = {
   posSource: PosSource;
 };
 
-/** A counter/QR order as seen by staff, with who placed it. */
 export type StaffOrderDTO = OrderDTO & {
   customerName: string;
   customerEmail: string;
@@ -109,12 +88,13 @@ export type TableDTO = {
   cafeId: string;
   label: string;
   seats: number;
-  active: boolean;
   qrToken: string;
+  active: boolean;
   openOrders: number;
+  createdAt: string;
 };
 
-/** Public table lookup used by the QR menu landing page. */
+/** Public table info resolved from a scanned QR code. */
 export type ScannedTableDTO = {
   id: string;
   label: string;
@@ -123,7 +103,10 @@ export type ScannedTableDTO = {
   cafeName: string;
 };
 
-export type AdminMenuItemDTO = MenuItemDTO & { active: boolean };
+export type AdminMenuItemDTO = MenuItemDTO & {
+  active: boolean;
+  sortOrder: number;
+};
 
 export type AdminStatsDTO = {
   ordersToday: number;
@@ -133,31 +116,48 @@ export type AdminStatsDTO = {
   topItems: Array<{ name: string; qty: number }>;
 };
 
-export type CreateOrderInput = {
-  cafeId: string;
-  mode: OrderMode;
-  payment: PaymentMethod;
-  timeSlot: string;
-  promoCode?: string;
-  idempotencyKey?: string;
-  tableId?: string;
-  items: CartLineInput[];
-};
-
 export type AuthResponse = {
   token: string;
   user: UserDTO;
 };
 
+/** Demo sign-in also seeds device-side favourites and points at the showcase order. */
 export type DemoResponse = AuthResponse & {
   favorites: string[];
   featuredOrderId: string;
 };
 
+export type CartLineInput = {
+  id: string;
+  qty: number;
+  note: string;
+  options?: { size?: string; milk?: string };
+};
+
+export type CartDTO = {
+  lines: CartLineInput[];
+  promoCode: string | null;
+  updatedAt: string | null;
+};
+
+export type CreateOrderInput = {
+  cafeId: string;
+  mode: OrderMode;
+  payment: PaymentMethod;
+  timeSlot: string;
+  items: CartLineInput[];
+  promoCode?: string;
+  tableId?: string;
+  idempotencyKey?: string;
+};
+
+/** Counter / POS order: same shape, plus who it is for. */
+export type StaffOrderInput = CreateOrderInput & {
+  customerEmail?: string;
+};
+
+export type PromoDTO = { code: string; percent: number };
+
 export type ApiErrorBody = {
-  error: {
-    code: string;
-    message: string;
-    issues?: Array<{ path: string; message: string }>;
-  };
+  error: { code: string; message: string; issues?: Array<{ path: string; message: string }> };
 };

@@ -10,7 +10,6 @@ type CafeContextValue = {
   cafes: CafeDTO[];
   selectedCafe: CafeDTO | null;
   selectCafe: (id: string) => void;
-  loading: boolean;
 };
 
 const CafeContext = createContext<CafeContextValue | null>(null);
@@ -18,7 +17,6 @@ const CafeContext = createContext<CafeContextValue | null>(null);
 export function CafeProvider({ children }: { children: React.ReactNode }) {
   const [cafes, setCafes] = useState<CafeDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,16 +25,15 @@ export function CafeProvider({ children }: { children: React.ReactNode }) {
       .then((result) => {
         if (cancelled) return;
         setCafes(result.cafes);
-        const saved = typeof window === "undefined" ? null : localStorage.getItem(CAFE_KEY);
-        const initial = result.cafes.find((cafe) => cafe.id === saved)?.id ?? result.cafes[0]?.id ?? null;
-        setSelectedId(initial);
+        let stored: string | null = null;
+        try {
+          stored = localStorage.getItem(CAFE_KEY);
+        } catch {
+          stored = null;
+        }
+        setSelectedId((current) => current ?? stored ?? result.cafes[0]?.id ?? null);
       })
-      .catch(() => {
-        // The console still renders; pages show their own error state.
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -47,18 +44,18 @@ export function CafeProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(CAFE_KEY, id);
     } catch {
-      // Best effort.
+      // Private mode: the choice still applies for this session.
     }
   }, []);
 
   const selectedCafe = useMemo(
-    () => cafes.find((cafe) => cafe.id === selectedId) ?? cafes[0] ?? null,
+    () => cafes.find((cafe) => cafe.id === selectedId) ?? null,
     [cafes, selectedId],
   );
 
   const value = useMemo<CafeContextValue>(
-    () => ({ cafes, selectedCafe, selectCafe, loading }),
-    [cafes, selectedCafe, selectCafe, loading],
+    () => ({ cafes, selectedCafe, selectCafe }),
+    [cafes, selectedCafe, selectCafe],
   );
 
   return <CafeContext.Provider value={value}>{children}</CafeContext.Provider>;

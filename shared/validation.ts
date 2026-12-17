@@ -1,58 +1,66 @@
 import { z } from "zod";
 
-/** Validation is shared: the Worker validates requests, the app validates forms. */
+/**
+ * Request-body schemas shared by the Worker (enforcement) and the apps (form
+ * validation). Issues are mapped to form fields by `path`.
+ */
 
-export const emailSchema = z.email("Enter a valid email address").max(254);
-export const passwordSchema = z
-  .string("Enter your password")
-  .min(8, "Password must be at least 8 characters")
-  .max(128, "Password is too long");
+const email = z.email("Enter a valid email").max(160).transform((value) => value.toLowerCase().trim());
+const password = z.string().min(8, "Use at least 8 characters").max(72, "Use at most 72 characters");
 
 export const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  name: z.string().trim().min(2, "Enter your name").max(60),
+  name: z.string().trim().min(2, "Enter your name").max(80),
+  email,
+  password,
 });
 
 export const loginSchema = z.object({
-  email: emailSchema,
-  password: z.string().min(1, "Enter your password").max(128),
-});
-
-export const cartOptionsSchema = z.object({
-  size: z.enum(["S", "M", "L"]),
-  milk: z.enum(["Whole", "Oat", "Almond"]),
+  email,
+  password: z.string().min(1, "Enter your password").max(72),
 });
 
 export const cartLineSchema = z.object({
   id: z.string().min(1).max(80),
   qty: z.number().int().min(0).max(99),
-  note: z.string().max(120),
-  options: cartOptionsSchema.optional(),
+  note: z.string().max(160).default(""),
+  options: z
+    .object({
+      size: z.enum(["S", "M", "L"]).optional(),
+      milk: z.enum(["Whole", "Oat", "Almond"]).optional(),
+    })
+    .optional(),
 });
 
 export const cartSchema = z.object({
   lines: z.array(cartLineSchema).max(50),
-  promoCode: z.string().trim().max(24).nullable().optional(),
+  promoCode: z.string().max(40).nullable().optional(),
 });
 
-export const createOrderSchema = z.object({
+export const orderBaseSchema = z.object({
   cafeId: z.string().min(1).max(80),
   mode: z.enum(["pickup", "dine"]),
   payment: z.enum(["bkash", "nagad", "card", "cash"]),
-  timeSlot: z.enum(["ASAP", "15 min", "30 min"]),
-  promoCode: z.string().trim().max(24).optional(),
-  idempotencyKey: z.string().trim().max(80).optional(),
-  tableId: z.string().trim().max(80).optional(),
+  timeSlot: z.string().max(20).default("ASAP"),
   items: z.array(cartLineSchema).min(1, "Your bag is empty").max(50),
+  promoCode: z.string().max(40).optional(),
+  tableId: z.string().max(80).optional(),
+  idempotencyKey: z.string().max(80).optional(),
 });
 
-/* ------------------------- operations (staff/admin) ------------------------ */
+export const createOrderSchema = orderBaseSchema;
+
+export const staffOrderSchema = orderBaseSchema.extend({
+  customerEmail: z.string().max(160).optional(),
+});
+
+export const orderStatusUpdateSchema = z.object({
+  status: z.enum(["received", "brewing", "ready", "picked_up", "cancelled"]),
+});
 
 export const menuItemSchema = z.object({
-  name: z.string().trim().min(2, "Enter an item name").max(60),
-  description: z.string().trim().min(2, "Enter a short description").max(160),
-  price: z.number("Enter a price").int().min(1, "Price must be positive").max(100_000),
+  name: z.string().trim().min(2, "Enter an item name").max(80),
+  description: z.string().trim().min(2, "Enter a short description").max(240),
+  price: z.number().int().min(1, "Enter a price").max(100_000),
   category: z.enum(["Hot", "Cold", "Bakery", "Tea"]),
   illustration: z.enum(["cup", "iced", "croi", "cake", "bean"]).optional(),
   rating: z.number().min(0).max(5).optional(),
@@ -75,18 +83,3 @@ export const tableUpdateSchema = z.object({
   seats: z.number().int().min(1).max(30).optional(),
   active: z.boolean().optional(),
 });
-
-/** Staff can only move an order forward, or cancel it. */
-export const orderStatusUpdateSchema = z.object({
-  status: z.enum(["brewing", "ready", "picked_up", "cancelled"]),
-});
-
-export const staffOrderSchema = createOrderSchema.extend({
-  customerEmail: emailSchema.optional(),
-});
-
-export type RegisterInput = z.infer<typeof registerSchema>;
-export type LoginInput = z.infer<typeof loginSchema>;
-export type CreateOrderSchemaInput = z.infer<typeof createOrderSchema>;
-export type MenuItemInput = z.infer<typeof menuItemSchema>;
-export type TableInput = z.infer<typeof tableSchema>;

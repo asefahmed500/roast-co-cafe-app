@@ -3,11 +3,12 @@
  *
  * A real POS terminal (Square, Toast, a custom till…) posts orders here with a
  * shared key. Configure it with `wrangler secret put POS_API_KEY`; when the key
- * is empty the endpoint is disabled. Provider-specific webhooks (Square etc.)
- * would be adapted into this same payload shape and mounted beside it.
+ * is empty the endpoint is disabled. Provider-specific webhooks would be
+ * adapted into this same payload shape and mounted beside it.
  */
 import { Hono } from "hono";
 import { staffOrderSchema } from "../../../shared/validation";
+import { constantTimeEqual } from "../lib/auth";
 import { first, type UserRow } from "../lib/db";
 import { ApiError, errors, parseOrThrow } from "../lib/errors";
 import { jsonBody, type AppEnv } from "../lib/request";
@@ -15,13 +16,6 @@ import { createOrder } from "../lib/orders";
 
 async function digest(value: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-}
-
-function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
 }
 
 const pos = new Hono<AppEnv>();

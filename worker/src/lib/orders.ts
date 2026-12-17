@@ -1,5 +1,5 @@
+/** Order creation, DTO mapping and the floor's status state machine. */
 import type {
-  CartLineInput,
   CreateOrderInput,
   OrderDTO,
   OrderItemDTO,
@@ -11,13 +11,9 @@ import { POINTS_PER_TAKA, tierFor } from "../../../shared/loyalty";
 import { all, first, run, type MenuRow, type OrderRow } from "./db";
 import { errors } from "./errors";
 
-const ETA_BY_SLOT: Record<string, number> = {
-  ASAP: 10,
-  "15 min": 15,
-  "30 min": 30,
-};
+const ETA_BY_SLOT: Record<string, number> = { ASAP: 10, "15 min": 15, "30 min": 30 };
 
-/** Minutes remaining is time-based; the status itself is driven by staff. */
+/** Time-based only; the status itself is driven by kitchen staff. */
 function minutesLeftFor(createdAt: string, etaMinutes: number): number {
   const elapsed = Math.max(0, (Date.now() - Date.parse(createdAt)) / 60_000);
   return Math.max(0, Math.ceil(etaMinutes - elapsed));
@@ -33,7 +29,7 @@ function parseItems(blob: string): OrderItemDTO[] {
 }
 
 export function toOrderDTO(row: OrderRow): OrderDTO {
-  const status = ((row.status ?? "received") as OrderStatus);
+  const status = (row.status ?? "received") as OrderStatus;
   const finished = status === "picked_up" || status === "cancelled";
   return {
     id: row.id,
@@ -65,17 +61,17 @@ export async function createOrder(
   input: CreateOrderInput,
   options: { awardLoyalty?: boolean; source?: PosSource } = {},
 ): Promise<OrderDTO> {
-  const ids = [...new Set(input.items.filter((line) => line.qty > 0).map((line) => line.id))];
-  if (ids.length === 0) throw errors.badRequest("Your bag is empty");
+  const wanted = [...new Set(input.items.filter((line) => line.qty > 0).map((line) => line.id))];
+  if (wanted.length === 0) throw errors.badRequest("Your bag is empty");
 
-  const placeholders = ids.map(() => "?").join(",");
+  const placeholders = wanted.map(() => "?").join(",");
   const menuRows = await all<MenuRow>(
     db,
     `SELECT id, name, price, category FROM menu_items WHERE active = 1 AND id IN (${placeholders})`,
-    ids,
+    wanted,
   );
   const byId = new Map(menuRows.map((row) => [row.id, row]));
-  if (byId.size !== ids.length) throw errors.badRequest("One or more items are no longer available");
+  if (byId.size !== wanted.length) throw errors.badRequest("One or more items are no longer available");
 
   const cafe = await first<{ id: string }>(db, "SELECT id FROM cafes WHERE id = ?", [input.cafeId]);
   if (!cafe) throw errors.badRequest("That café is not available", [{ path: "cafeId", message: "Unknown café" }]);
@@ -119,12 +115,14 @@ export async function createOrder(
       "SELECT code, percent FROM promos WHERE code = ? AND active = 1",
       [input.promoCode.toUpperCase()],
     );
-    if (!promo) throw errors.badRequest("That promo code is not valid", [{ path: "promoCode", message: "Invalid promo code" }]);
+    if (!promo) {
+      throw errors.badRequest("That promo code is not valid", [{ path: "promoCode", message: "Invalid promo code" }]);
+    }
     percent = promo.percent;
     promoCode = promo.code;
   }
 
-  const discount = Math.round(subtotal * percent / 100);
+  const discount = Math.round((subtotal * percent) / 100);
   const total = subtotal - discount;
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
@@ -134,7 +132,7 @@ export async function createOrder(
   // Random order numbers with retry avoid the COUNT(*)+1 race on a UNIQUE column.
   let orderNumber = 0;
   for (let attempt = 0; attempt < 5; attempt++) {
-    orderNumber = 2400 + crypto.getRandomValues(new Uint32Array(1))[0] % 7600;
+    orderNumber = 2400 + (crypto.getRandomValues(new Uint32Array(1))[0] % 7600);
     try {
       await run(
         db,
@@ -157,8 +155,7 @@ export async function createOrder(
     }
   }
 
-  // Loyalty is earned on completed placement, with a tier derived from points.
-  // Counter (walk-in) orders do not belong to a loyalty account.
+  // Loyalty is earned on placement; counter (walk-in) orders never earn it.
   if (options.awardLoyalty !== false) {
     const user = await first<{ points: number }>(db, "SELECT points FROM users WHERE id = ?", [userId]);
     const points = (user?.points ?? 0) + Math.round(total * POINTS_PER_TAKA);
@@ -178,32 +175,29 @@ export async function createOrder(
     time_slot: input.timeSlot, items: JSON.stringify(items), subtotal, discount, total,
     promo_code: promoCode, eta_minutes: etaMinutes, created_at: createdAt,
     status: "received", table_id: input.tableId ?? null, served_at: null,
-    pos_source: options.source ?? "app", table_label: tableLabel,
+    pos_source: options.source ?? "app", table_label: tableLabel, idempotency_key: input.idempotencyKey ?? null,
   };
   return toOrderDTO(row);
 }
 
 /**
- * A cart line's identity is the item plus its chosen options and note: the
- * same drink ordered two ways must stay two lines. Merging by id alone would
- * silently drop one line's options (and therefore its price) on every sync.
+ * A cart line's identity is the item plus its options and note: the same drink
+ * ordered two ways must stay two lines, otherwise one line's options (and
+ * price) are silently lost on the next sync.
  */
-export function cartLineKey(line: Pick<CartLineInput, "id" | "note" | "options">): string {
+export function cartLineKey(line: { id: string; note: string; options?: { size?: string; milk?: string } }): string {
   return [line.id, line.note, line.options?.size ?? "", line.options?.milk ?? ""].join("|");
 }
 
-export function normalizeCartLines(lines: CartLineInput[]): CartLineInput[] {
-  const merged = new Map<string, CartLineInput>();
+export function normalizeCartLines<T extends { id: string; qty: number; note: string; options?: { size?: string; milk?: string } }>(
+  lines: T[],
+): T[] {
+  const merged = new Map<string, T>();
   for (const line of lines) {
     if (line.qty <= 0) continue;
     const key = cartLineKey(line);
     const existing = merged.get(key);
-    merged.set(key, {
-      id: line.id,
-      qty: Math.min(99, (existing?.qty ?? 0) + line.qty),
-      note: line.note,
-      options: line.options,
-    });
+    merged.set(key, { ...line, qty: Math.min(99, (existing?.qty ?? 0) + line.qty) });
   }
   return [...merged.values()].slice(0, 50);
 }
@@ -220,8 +214,8 @@ export const ORDER_FLOW: Record<string, string[]> = {
 export function assertTransition(current: string, next: string): void {
   const allowed = ORDER_FLOW[current] ?? [];
   if (!allowed.includes(next)) {
-    const from = current.replace("_", " ");
-    const to = next.replace("_", " ");
-    throw errors.conflict(`An order that is ${from} cannot be marked ${to}`);
+    throw errors.conflict(
+      `An order that is ${current.replace("_", " ")} cannot be marked ${next.replace("_", " ")}`,
+    );
   }
 }

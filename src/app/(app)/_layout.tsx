@@ -1,6 +1,37 @@
 import React from "react";
-import { Stack } from "expo-router/stack";
+import { Tabs } from "expo-router";
+import { Icon, type IconName } from "@/components/icons";
+import { brand } from "@/theme";
 
-export default function AppLayout() {
-  return <Stack screenOptions={{ headerShown: false, animation: "fade" }} />;
+function tabIcon(name: IconName) {
+  return ({ color }: { color?: unknown }) => (
+    <Icon name={name} color={typeof color === "string" ? color : brand.placeholder} size={22} />
+  );
+}
+
+export default function AppTabsLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: brand.caramel,
+        tabBarInactiveTintColor: brand.placeholder,
+        tabBarStyle: {
+          backgroundColor: brand.card,
+          borderTopWidth: 0,
+          height: 76,
+          paddingTop: 8,
+          paddingBottom: 12,
+          borderTopLeftRadius: 26,
+          borderTopRightRadius: 26,
+        },
+        tabBarLabelStyle: { fontSize: 10.5, fontWeight: "600" },
+      }}
+    >
+      <Tabs.Screen name="home" options={{ title: "Home", tabBarIcon: tabIcon("home") }} />
+      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: tabIcon("menu") }} />
+      <Tabs.Screen name="bag" options={{ title: "Bag", tabBarIcon: tabIcon("bag") }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: tabIcon("user") }} />
+    </Tabs>
+  );
 }

@@ -7,6 +7,8 @@ import type {
   MenuItemDTO,
   OrderDTO,
   OrderStatus,
+  PromoDTO,
+  ScannedTableDTO,
   StaffOrderDTO,
   TableDTO,
   UserDTO,
@@ -78,12 +80,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     payload = null;
   }
   if (!response.ok) {
-    const error = (payload as { error?: { message?: string; issues?: Array<{ path: string; message: string }> } } | null)?.error;
-    throw new ApiError(
-      response.status,
-      error?.message ?? "Something went wrong. Please try again.",
-      error?.issues,
-    );
+    const error = (
+      payload as { error?: { message?: string; issues?: Array<{ path: string; message: string }> } } | null
+    )?.error;
+    throw new ApiError(response.status, error?.message ?? "Something went wrong. Please try again.", error?.issues);
   }
   return payload as T;
 }
@@ -94,12 +94,16 @@ export const api = {
 
   me: () => request<{ user: UserDTO }>("/api/auth/me"),
 
-  logout: (token?: string | null) =>
-    request<{ ok: boolean }>("/api/auth/logout", { method: "POST", token }),
+  logout: (token?: string | null) => request<{ ok: boolean }>("/api/auth/logout", { method: "POST", token }),
 
   cafes: () => request<{ cafes: CafeDTO[] }>("/api/cafes"),
 
   menu: () => request<{ items: MenuItemDTO[] }>("/api/menu"),
+
+  promo: (code: string) => request<{ promo: PromoDTO }>(`/api/promos/${encodeURIComponent(code.toUpperCase())}`),
+
+  scannedTable: (qrToken: string) =>
+    request<{ table: ScannedTableDTO }>(`/api/tables/${encodeURIComponent(qrToken)}`),
 
   adminMenu: () => request<{ items: AdminMenuItemDTO[] }>("/api/admin/menu"),
 

@@ -20,25 +20,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const token = readToken();
-    if (!token) {
+    const restore: Promise<UserDTO | null> = token
+      ? api
+          .me()
+          .then((result) => result.user)
+          .catch((error) => {
+            // Only an explicit rejection invalidates the stored session.
+            if (error instanceof ApiError && error.status >= 400 && error.status < 500) writeToken(null);
+            return null;
+          })
+      : Promise.resolve(null);
+
+    restore.then((restored) => {
+      if (cancelled) return;
+      setUser(restored);
       setLoading(false);
-      return;
-    }
-    api
-      .me()
-      .then((result) => {
-        if (!cancelled) setUser(result.user);
-      })
-      .catch((error) => {
-        // Only an explicit rejection invalidates the stored session.
-        if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
-          writeToken(null);
-        }
-        if (!cancelled) setUser(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    });
     return () => {
       cancelled = true;
     };

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Armchair,
+  ChefHat,
   Coffee,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ import type { UserDTO } from "@/lib/types";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/kitchen", label: "Kitchen", icon: ChefHat },
   { href: "/orders", label: "Orders", icon: ReceiptText },
   { href: "/pos", label: "Counter POS", icon: MonitorSmartphone },
   { href: "/menu", label: "Menu", icon: Coffee, adminOnly: true },
@@ -87,7 +89,7 @@ export function ConsoleShell({ user, children }: { user: UserDTO; children: Reac
             </Badge>
           </div>
           <Button variant="outline" size="sm" className="w-full" onClick={onSignOut}>
-            <LogOut />
+            <LogOut data-icon="inline-start" />
             Sign out
           </Button>
         </div>

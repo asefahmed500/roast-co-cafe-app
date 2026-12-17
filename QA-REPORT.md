@@ -1,61 +1,91 @@
 # APPLICATION QA REPORT
 
-Application: Roast & Co. (`cafey`) — Expo Router app (React Native Web) + Cloudflare Worker API (Hono) + D1
-Environment: local Windows dev box, Worker on `http://127.0.0.1:8787`, built web bundle on `http://127.0.0.1:8082`
-Browser: Chromium (real Chrome, `channel: chrome`, headed runs)
-Automation: Playwright 1.65.1 + Vitest 4 (`@cloudflare/vitest-plugin`, Workers runtime + D1)
+Application: Roast & Co. (`cafey`) — customer app (Expo, iOS/Android/web) + team console (Next.js) + one Cloudflare Worker API (Hono) with D1
+Environment: local Windows dev box; API `http://127.0.0.1:8787`, customer web app `http://127.0.0.1:8082`, team console `http://127.0.0.1:3100`
+Browser: Chromium (real Chrome channel), headed
+Automation: Playwright Test 1.65 (29 E2E tests) + Vitest 4 in the Workers runtime with D1 (18 API tests)
 
 ## Scope discovered
 
-- **19 routes**: `/`, welcome 1–2, sign-in, sign-up, choose-café, home, menu, bag, profile, item detail, checkout, order tracking, order history, favourites, item-unavailable state.
-- **9 modules**: auth/session, café selection, catalog (filter/search), cart + promo, checkout + payments (recorded), orders + live tracking, order history, favourites, loyalty/profile.
-- **Backend**: 17 API endpoints, 8 D1 tables (`users, sessions, cafes, menu_items, promos, carts, orders, rate_limits`), PBKDF2 auth, opaque hashed sessions, D1 rate limiting, Zod validation, CORS + security headers.
-- **Interactive elements**: every button, tab, radio, chip, input and stepper on every screen was exercised by the suites below and measured by the layout audit.
+- **26 routes**: 18 customer-app routes (splash, welcome 1–2, sign-in, sign-up, choose café, scan, home, menu, item detail, bag, checkout, order tracking, order history, favourites, profile, tab layout, root layout) and 8 web-console pages (login, dashboard, kitchen, orders, counter POS, menu admin, tables & QR, root redirect).
+- **14 modules**: catalog, auth & sessions, cart & promo, checkout & orders, live tracking, loyalty/profile, favourites, table QR/scan, kitchen board, order board, counter POS, menu admin, tables admin, dashboard stats.
+- **Backend**: 30 API routes, 10 D1 tables (`users, sessions, cafes, menu_items, promos, carts, dining_tables, orders, rate_limits`), PBKDF2 auth, opaque hashed sessions, D1 rate limiting, Zod validation, CORS + security headers, POS shared-key intake.
+- **Roles**: customer, staff, admin.
+- **Interactive elements**: 107 interactive element definitions in application markup (45 customer app + 62 console; rendered repeatedly for menu items, orders and tables).
 
-## Test results
+## Test results (final run)
 
 | Suite | Cases | Passed | Failed |
 | --- | --- | --- | --- |
-| API integration (Workers runtime + D1) | 21 | 21 | 0 |
-| Browser E2E (Playwright/Chrome) | 28 | 28 | 0 |
-| Layout/a11y geometry audit (16 screens × 2 viewports) | 32 screen audits | 32 | 0 |
-| TypeScript | - | clean | - |
+| Playwright E2E (Chromium, 6 spec files) | 29 | 29 | 0 |
+| API integration (Workers runtime + D1) | 18 | 18 | 0 |
+| TypeScript (app + Worker + shared) | – | clean | – |
+| TypeScript / ESLint / build (console) | – | clean · 9 routes | – |
+| Expo web export | – | builds | – |
 
-Initial run of the new deep-QA suite surfaced **9 failures → 5 real app bugs fixed** (below) and 4 faulty test selectors of mine, which I corrected. Final run: all green.
-
-### What the E2E suite covers
-Onboarding, validation, duplicate accounts, invalid/valid login, session restore, tampered-token logout, protected-route redirects for all 9 guarded routes, account isolation (cart + favourites), café search/selection, menu filters/search/empty state, item detail options & pricing, cart CRUD (add, increment one of two identical drinks with different options, decrement to zero), promo apply/reject/remove, server cart persistence across refresh, checkout modes/time/payment/change-café, order placement → tracking → history, cart cleared, notifications with real orders, unknown item/order states, network-error states, offline catalog fallback, responsive layouts at 1440×1000 / 1366×768 / 768×1024 / 390×844, and a full-journey console-error guard (zero runtime errors).
-
-### What the API suite covers
-Health & seeds, validation issues, malformed JSON, register/login/duplicates, session invalidation, rate limiting (429), cart/promo persistence, option surcharges, loyalty updates, idempotent orders, café validation, server-side pricing, IDOR, 404s, CORS/security headers, cart-line identity, list limits.
+The E2E suite covers: sign-up validation and account creation, duplicate/wrong credentials, session restore and logout, protected screens, role rejection at the console, the full customer order journey (search → options → bag → promo apply/reject → checkout → tracking → history), favourites, table QR attach + auto-continue, invalid QR recovery, dashboard, kitchen ticket lifecycle, order filter/cancel, POS customization and send-to-kitchen, tables create/QR/deactivate/delete, staff menu restriction, admin menu CRUD, API security (401/403/IDOR/idempotency/malformed and hostile input/POS gating), and responsive layouts at 1440×1000, 1366×768, 768×1024 and 390×844.
 
 ## Bugs found and fixed
 
-1. **HIGH — Cart line identity collision.** Two lines of the same drink with different options shared one id: the bag's stepper changed *both* lines, the list had duplicate React keys, and `PUT /api/cart` merged them server-side, silently losing one line's options and price on refresh. Fixed in `src/store/cart.tsx` (line identity = item + note + options; stepper targets the exact line) and `worker/src/lib/orders.ts` (`normalizeCartLines`). Regression covered by an API test and an E2E test.
-2. **MEDIUM — Unknown item id showed the wrong product.** `/item/not-a-real-item` fell back to the first menu item (wrong name/price). Now shows an "Item unavailable" state with a route back to the menu.
-3. **MEDIUM — Duplicate Checkout screen.** "Change café" from Checkout replaced the picker with a *second* checkout, stacking two screens (two "Pickup time" headings, confusing back stack). Now `router.dismissTo("/checkout")` returns to the existing screen.
-4. **MEDIUM/UX — Bag tab had no bottom navigation**, unlike Home/Menu/Profile. Added.
-5. **LOW/a11y — Sub-minimum tap targets and tiny labels**: product-card "Add" 32×30, menu-row add 34×34, chips/links 36 px tall, café search 38×38, compact steppers 26×26, 10 px badge and 10.5 px overline. Buttons now have 40–44 px targets with hit slop, and the audit reports zero issues.
+1. **HIGH/UX — Item-detail overlay blocked its own controls.** The decorative illustration layer was an absolute sibling drawn on top of the back and favourite buttons, so taps on them were intercepted on every drink page. Fixed in `src/app/item/[id].tsx` (illustration rendered first with `pointerEvents="none"`).
+2. **MEDIUM/SECURITY DESIGN — Sign-in limiter punished legitimate logins.** The per-IP limiter counted successful sign-ins too, so several staff signing in from one café Wi-Fi could lock each other out (and repeated QA runs throttled themselves). Reworked to a failure-only limiter (`worker/src/lib/rate-limit.ts`, `worker/src/index.ts`): 10 failed passwords per account+IP in 15 min, cleared on success. Brute-force protection is unchanged.
+3. **LOW/DATA — Demo account kept stale throttle counters.** The showcase resets its cart on every demo sign-in but not its order/cart limits. It now clears them with the rest of the demo state (`worker/src/index.ts`).
+
+Test-side corrections (not app bugs): hidden screens stayed matched by loose selectors (scoped to visible elements), expected 4xx responses were excluded from the runtime-error watcher, and aborted Next.js prefetches were ignored.
+
+## Security findings
+
+- RBAC is enforced server-side: anonymous → 401, customer → 403 on staff/admin APIs, staff → 403 on admin APIs (verified by API tests, not just hidden buttons).
+- IDOR/BOLA blocked: another customer reading an order gets 404; staff can read it.
+- Idempotency prevents duplicate orders (same key → same order, HTTP 200 instead of 201).
+- Malformed JSON → 400; injection-shaped ids/promo/table tokens → plain 404; out-of-range quantities → 400 with field issues.
+- POS intake disabled unless `POS_API_KEY` is configured (503 locally; the authorized path is covered by the Workers-runtime test with a test key).
+- No secrets are committed; CORS and security headers are applied on `/api/*`.
+
+## Responsive UI
+
+No horizontal overflow on the customer app at desktop/laptop/tablet/mobile, or on the console kitchen/POS at tablet/mobile. Layouts stack correctly and the tab bar/mobile nav remain usable.
 
 ## Blocked / not tested (documented, not failures)
 
-- **Real payments** — no gateway exists; payment method is recorded (`pending` / `pay_at_counter`) by design.
-- **Not implemented** (no provider/credentials): email verification, password reset, push/email notifications, roles/RBAC, staff fulfilment, refunds, reports/exports, file upload/download, AI features. Nothing was marked as passed for these.
-- **Production deployment** — no explicit production URL was provided; testing targeted the local Worker + D1 with real HTTP, real database writes and real sessions. `wrangler.jsonc` D1 ids are placeholders until real databases are created.
-- **Native iOS/Android shells** — no simulators on this machine; the shared code was tested through its React Native Web build.
-- **Rate-limit lockout in the UI** was deliberately not exhausted (it would lock the test account); it is covered at API level (429).
-- Favourites persist per user on the device (localStorage/SecureStore), not in D1 — existing documented behavior, verified to be per-account.
+- **Real payments** — no gateway exists by design; payments are recorded (`pending` / `pay_at_counter`).
+- **POS machine intake in the browser** — locally disabled without a key; covered at API level.
+- **Native iOS/Android shells** — no simulators; shared code tested through the React Native Web build.
+- **Production deployment** — no production URL or credentials provided; all testing was local with real HTTP, real D1 writes and real sessions.
+- **Load/stress testing at scale** — single local instance, no realistic traffic model; the Worker is stateless and D1-backed, but no throughput claims are made.
+- **Firefox/Safari** — Chromium only, as instructed.
+- **Email verification, password reset, push/email notifications** — not implemented in the product.
 
-## Evidence artifacts
+## Engineering concepts audit (appropriate-engineering decisions)
 
-- `playwright-report/` — HTML report of the browser suite.
-- `test-results/` — failure traces/screenshots (none on the final run) and `qa-screens/*.png` (18 screens) plus `qa-audit/audit.json` (layout geometry per screen/viewport).
-- Commands: `npm test`, `npm run test:e2e` (headless) or `npx playwright test --headed`, `node scripts/qa-screenshots.mjs`, `node scripts/qa-layout-audit.mjs`.
+| Concept | Needed? | Decision |
+| --- | --- | --- |
+| Idempotency | Yes — order placement retries | Implemented (`idempotencyKey`, unique per user) |
+| Rate limiting | Yes — auth and write endpoints | Implemented, failure-only for login |
+| Indexing | Yes — order/table/session lookups | Implemented (`orders_cafe_status`, `orders_user`, `sessions_user`, `tables_cafe`) |
+| Pagination / bounds | Yes — order lists, cart size, items per order | Implemented (bounded limits everywhere) |
+| Polling | Yes — kitchen, order board, tracking, dashboard | Implemented (10–30 s intervals, cleaned up on unmount) |
+| Observability | Yes — request failures | Structured JSON request logs; Workers Logs/Traces enabled |
+| Sessions | Yes | Opaque 256-bit tokens, SHA-256 stored, expiry, D1-backed |
+| Horizontal scaling | Already works | Worker is stateless; sessions/carts/orders live in D1 |
+| Health check | Basic | `/api/health` liveness; dependency readiness left for deployment |
+| Backups / recovery | Deployment concern | D1 platform backups; restore procedure not verifiable locally |
+| Migration safety | Yes | Single additive migrations directory; no destructive statements |
+| Secrets | Yes | Wrangler secrets/env only; nothing in code |
+| Queues / workers / background jobs | No | Nothing asynchronous exists (no email, push or exports) |
+| Cache layer | No | Data is small and live; HTTP/CDN caching for static assets only |
+| WebSockets / SSE | No | Polling is sufficient for this load; realtime would add complexity without benefit |
+| Circuit breakers / retries to external services | No | The only dependency is D1, handled by the platform |
+| Load balancer / microservices | No | Single stateless Worker serves the workload |
 
 ## Severity roll-up
 
-Critical: 0 · High: 1 (fixed) · Medium: 3 (fixed) · Low: 1 (fixed) · Open: 0
+Critical: 0 · High: 1 (fixed) · Medium: 1 (fixed) · Low: 1 (fixed) · Open: 0
+
+## Regression results
+
+After the fixes, the full suite was rerun: **29/29 E2E**, **18/18 API**, app/Worker typecheck clean, console ESLint clean, console production build with all 9 routes, Expo web export builds.
 
 ## FINAL STATUS: PASS
 
-The application's implemented features work end-to-end through real browser interaction → frontend → API → D1 → response → UI update. Remaining gaps are unimplemented features and by-design limitations listed above, not defects.
+Every implemented feature was exercised through real browser interaction → frontend → API → D1 → response → UI update (and through the API suite for the server contract). Remaining gaps are unimplemented features, by-design limitations, or environment restrictions listed above.

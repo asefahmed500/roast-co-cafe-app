@@ -1,9 +1,12 @@
-/** Loyalty thresholds shared by the API and the profile screen. */
+/** Loyalty maths shared by the API and both apps. */
+
+export const POINTS_PER_TAKA = 1;
+
 export const TIERS = [
   { name: "Bronze", min: 0 },
   { name: "Silver", min: 500 },
-  { name: "Gold", min: 1600 },
-  { name: "Platinum", min: 4000 },
+  { name: "Gold", min: 1500 },
+  { name: "Platinum", min: 3000 },
 ] as const;
 
 export function tierFor(points: number): string {
@@ -12,8 +15,10 @@ export function tierFor(points: number): string {
   return tier;
 }
 
-export function nextTier(points: number): { name: string; min: number } | null {
-  return TIERS.find((entry) => points < entry.min) ?? null;
+/** Points still needed for the next tier, or 0 at the top tier. */
+export function pointsToNextTier(points: number): number {
+  const next = TIERS.find((entry) => entry.min > points);
+  return next ? next.min - points : 0;
 }
 
-export const POINTS_PER_TAKA = 1;
+export const STAMPS_PER_REWARD = 8;

@@ -1,36 +1,32 @@
-/** Thin, typed helpers around D1's prepared-statement API. */
+/** Thin, typed helpers over D1 prepared statements. */
 
-export type D1Param = string | number | null | Uint8Array | ArrayBuffer;
-
-function statement(db: D1Database, sql: string, params: D1Param[]) {
-  const prepared = db.prepare(sql);
-  return params.length ? prepared.bind(...params) : prepared;
-}
-
-export async function all<T>(db: D1Database, sql: string, params: D1Param[] = []): Promise<T[]> {
-  const result = await statement(db, sql, params).all();
-  return (result.results ?? []) as T[];
-}
-
-export async function first<T>(db: D1Database, sql: string, params: D1Param[] = []): Promise<T | null> {
-  const row = await statement(db, sql, params).first();
-  return (row as T | null) ?? null;
-}
-
-export async function run(db: D1Database, sql: string, params: D1Param[] = []): Promise<D1Result> {
-  return statement(db, sql, params).run();
-}
+export type D1Param = string | number | null;
 
 export type UserRow = {
   id: string;
   email: string;
   name: string;
   password_hash: string;
+  role: string;
   points: number;
   tier: string;
   coffee_stamps: number;
   created_at: string;
-  role: string;
+};
+
+export type MenuRow = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  category: string;
+  illustration: string;
+  rating: number;
+  reviews: number;
+  minutes: number;
+  tint: string;
+  active: number;
+  sort_order: number;
 };
 
 export type OrderRow = {
@@ -40,23 +36,23 @@ export type OrderRow = {
   cafe_id: string;
   mode: string;
   payment: string;
+  payment_status: string;
   time_slot: string;
   items: string;
   subtotal: number;
   discount: number;
   total: number;
   promo_code: string | null;
-  payment_status: string;
   eta_minutes: number;
-  created_at: string;
   status: string;
   table_id: string | null;
-  served_at: string | null;
   pos_source: string;
-  /** Joined columns, present on staff/admin queries. */
+  idempotency_key: string | null;
+  created_at: string;
+  served_at: string | null;
   table_label?: string | null;
-  customer_name?: string;
-  customer_email?: string;
+  customer_name?: string | null;
+  customer_email?: string | null;
 };
 
 export type TableRow = {
@@ -70,15 +66,16 @@ export type TableRow = {
   open_orders?: number;
 };
 
-export type MenuRow = {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  illustration: string;
-  category: string;
-  rating: number;
-  reviews: number;
-  minutes: number;
-  tint: string;
-};
+export async function all<T>(db: D1Database, sql: string, params: D1Param[] = []): Promise<T[]> {
+  const { results } = await db.prepare(sql).bind(...params).all<T>();
+  return results ?? [];
+}
+
+export async function first<T>(db: D1Database, sql: string, params: D1Param[] = []): Promise<T | null> {
+  const row = await db.prepare(sql).bind(...params).first<T>();
+  return row ?? null;
+}
+
+export async function run(db: D1Database, sql: string, params: D1Param[] = []): Promise<D1Result> {
+  return db.prepare(sql).bind(...params).run();
+}

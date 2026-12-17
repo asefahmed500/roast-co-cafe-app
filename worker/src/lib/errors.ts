@@ -1,14 +1,11 @@
-import type { ZodType } from "zod";
-import type { z } from "zod";
-
-export type FieldIssue = { path: string; message: string };
+/** API errors carry an HTTP status, a stable code and optional field issues. */
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
-    readonly issues?: FieldIssue[],
+    readonly issues?: Array<{ path: string; message: string }>,
   ) {
     super(message);
     this.name = "ApiError";
@@ -16,30 +13,29 @@ export class ApiError extends Error {
 }
 
 export const errors = {
-  badRequest: (message = "Invalid request", issues?: FieldIssue[]) =>
+  badRequest: (message: string, issues?: Array<{ path: string; message: string }>) =>
     new ApiError(400, "BAD_REQUEST", message, issues),
-  unauthorized: (message = "Please sign in to continue") =>
-    new ApiError(401, "UNAUTHORIZED", message),
-  forbidden: (message = "You do not have access to this resource") =>
-    new ApiError(403, "FORBIDDEN", message),
-  notFound: (message = "Resource not found") =>
-    new ApiError(404, "NOT_FOUND", message),
-  conflict: (message = "This resource already exists") =>
-    new ApiError(409, "CONFLICT", message),
-  tooMany: (message = "Too many requests. Please try again shortly") =>
-    new ApiError(429, "RATE_LIMITED", message),
-  internal: (message = "Something went wrong on our end") =>
-    new ApiError(500, "INTERNAL", message),
+  unauthorized: (message = "Sign in to continue") => new ApiError(401, "UNAUTHORIZED", message),
+  forbidden: (message = "You do not have access to this") => new ApiError(403, "FORBIDDEN", message),
+  notFound: (message = "Not found") => new ApiError(404, "NOT_FOUND", message),
+  conflict: (message: string) => new ApiError(409, "CONFLICT", message),
+  tooMany: () => new ApiError(429, "RATE_LIMITED", "Too many attempts. Please try again later."),
 };
 
-/** Parse untrusted input with Zod and surface field-level errors to the client. */
-export function parseOrThrow<S extends ZodType>(schema: S, data: unknown): z.infer<S> {
-  const result = schema.safeParse(data);
+type Parseable<T> = {
+  safeParse: (value: unknown) =>
+    | { success: true; data: T }
+    | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } };
+};
+
+/** Validate a body, turning Zod issues into a field-mapped 400. */
+export function parseOrThrow<T>(schema: Parseable<T>, value: unknown): T {
+  const result = schema.safeParse(value);
   if (!result.success) {
     throw errors.badRequest(
       "Please check the highlighted fields",
       result.error.issues.map((issue) => ({
-        path: issue.path.join(".") || "form",
+        path: issue.path.map(String).join("."),
         message: issue.message,
       })),
     );

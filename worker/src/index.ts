@@ -12,13 +12,13 @@ import type {
   PromoDTO,
   ScannedTableDTO,
 } from "../../shared/types";
-import { createOrderSchema, loginSchema, cartSchema, registerSchema } from "../../shared/validation";
+import { cartSchema, createOrderSchema, loginSchema, registerSchema } from "../../shared/validation";
 import { bearerToken, createSession, destroySession, hashPassword, verifyPassword } from "./lib/auth";
 import { all, first, run, type MenuRow, type OrderRow, type UserRow } from "./lib/db";
 import { toMenuDTO, toUserDTO } from "./lib/dto";
 import { ApiError, errors, parseOrThrow } from "./lib/errors";
 import { createOrder, normalizeCartLines, toOrderDTO } from "./lib/orders";
-import { allow } from "./lib/rate-limit";
+import { allow, clearFailures, recordFailure, tooManyFailures } from "./lib/rate-limit";
 import { clientIp, jsonBody, requireAuth, type AppEnv } from "./lib/request";
 import adminMenuRoutes from "./routes/admin";
 import staffRoutes from "./routes/staff";
@@ -26,7 +26,7 @@ import posRoutes from "./routes/pos";
 
 const app = new Hono<AppEnv>();
 
-const DEMO_EMAIL = "demo@roastco.app";
+const DEMO_EMAIL = "maya@roastco.app";
 const DEMO_FAVORITES = ["caramel-latte", "butter-croissant"];
 const DEMO_CART: CartLineInput[] = [
   { id: "caramel-latte", qty: 2, note: "M · Whole milk", options: { size: "M", milk: "Whole" } },
@@ -39,27 +39,32 @@ app.use("*", async (c, next) => {
   const start = Date.now();
   await next();
   const url = new URL(c.req.url);
-  console.log(JSON.stringify({
-    message: "request",
-    method: c.req.method,
-    path: url.pathname,
-    status: c.res.status,
-    ms: Date.now() - start,
-  }));
+  console.log(
+    JSON.stringify({
+      message: "request",
+      method: c.req.method,
+      path: url.pathname,
+      status: c.res.status,
+      ms: Date.now() - start,
+    }),
+  );
 });
 
 app.use("/api/*", secureHeaders());
-app.use("/api/*", cors({
-  origin: (origin, c) => {
-    const configured = c.env.ALLOWED_ORIGIN ?? "*";
-    if (configured === "*") return "*";
-    const allowed = configured.split(",").map((value: string) => value.trim());
-    return origin && allowed.includes(origin) ? origin : (allowed[0] ?? "*");
-  },
-  allowHeaders: ["Content-Type", "Authorization", "CF-Connecting-IP", "X-POS-Key"],
-  allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  maxAge: 86_400,
-}));
+app.use(
+  "/api/*",
+  cors({
+    origin: (origin, c) => {
+      const configured = c.env.ALLOWED_ORIGIN ?? "*";
+      if (configured === "*") return "*";
+      const allowed = configured.split(",").map((value: string) => value.trim());
+      return origin && allowed.includes(origin) ? origin : (allowed[0] ?? "*");
+    },
+    allowHeaders: ["Content-Type", "Authorization", "CF-Connecting-IP", "X-POS-Key"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    maxAge: 86_400,
+  }),
+);
 
 /* -------------------------------- routes ------------------------------- */
 
@@ -91,20 +96,28 @@ app.post("/api/auth/register", async (c) => {
 });
 
 app.post("/api/auth/login", async (c) => {
-  if (!(await allow(c.env.DB, `login:${clientIp(c)}`, 10, 900_000))) throw errors.tooMany();
   const input = parseOrThrow(loginSchema, await jsonBody(c));
+  // Failures only: several staff on one café Wi-Fi must not lock each other
+  // out, while 10 wrong passwords on one account still stop the attack.
+  const limitKey = `login:${clientIp(c)}:${input.email}`;
+  if (await tooManyFailures(c.env.DB, limitKey, 10, 900_000)) throw errors.tooMany();
+
   const user = await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE email = ?", [
     input.email.toLowerCase().trim(),
   ]);
   // Always run the expensive check so missing users don't leak via timing.
   const valid = await verifyPassword(input.password, user?.password_hash ?? "$invalid$0$$");
-  if (!user || !valid) throw errors.unauthorized("Email or password is incorrect");
+  if (!user || !valid) {
+    await recordFailure(c.env.DB, limitKey, 900_000);
+    throw errors.unauthorized("Email or password is incorrect");
+  }
+  await clearFailures(c.env.DB, limitKey);
 
   const token = await createSession(c.env.DB, user.id, Number(c.env.SESSION_TTL_DAYS ?? 7));
   return c.json<AuthResponse>({ token, user: toUserDTO(user) });
 });
 
-/** One-click demo session with a stocked cart, favourites and an order. */
+/** One-click demo session for the showcase account, with a stocked cart. */
 app.post("/api/auth/demo", async (c) => {
   if (c.env.DEMO_ENABLED !== "true") throw errors.notFound("Demo access is disabled");
   if (!(await allow(c.env.DB, `demo:${clientIp(c)}`, 20, 900_000))) throw errors.tooMany();
@@ -112,25 +125,25 @@ app.post("/api/auth/demo", async (c) => {
   const user = await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE email = ?", [DEMO_EMAIL]);
   if (!user) throw errors.notFound("Demo account is not available");
 
-  // Reset demo state so every visit starts from the same complete showcase.
   await run(
     c.env.DB,
     `INSERT INTO carts (user_id, data, promo_code, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, promo_code = excluded.promo_code, updated_at = excluded.updated_at`,
     [user.id, JSON.stringify(DEMO_CART), "COFFEE10", new Date().toISOString()],
   );
-  const order = await first<{ id: string }>(
-    c.env.DB,
-    "SELECT id FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
-    [user.id],
-  );
-
+  // The showcase resets completely, including its own throttle counters.
+  await run(c.env.DB, "DELETE FROM rate_limits WHERE key IN (?, ?, ?)", [
+    `order:${user.id}`,
+    `cart:${user.id}`,
+    `login:local:${user.email}`,
+  ]);
   const token = await createSession(c.env.DB, user.id, Number(c.env.SESSION_TTL_DAYS ?? 7));
   return c.json<DemoResponse>({
     token,
     user: toUserDTO(user),
+    // Favourites live on the device, so the demo seeds them client-side.
     favorites: DEMO_FAVORITES,
-    featuredOrderId: order?.id ?? "demo-order-1",
+    featuredOrderId: "order-demo-1",
   });
 });
 
@@ -139,8 +152,7 @@ app.get("/api/auth/me", requireAuth, (c) =>
 );
 
 app.post("/api/auth/logout", requireAuth, async (c) => {
-  const token = bearerToken(c.req.header("Authorization"))!;
-  await destroySession(c.env.DB, token);
+  await destroySession(c.env.DB, bearerToken(c.req.header("Authorization"))!);
   return c.json({ ok: true });
 });
 
@@ -167,7 +179,7 @@ app.get("/api/menu/:id", async (c) => {
 app.get("/api/cafes", async (c) => {
   const rows = await all<CafeDTO>(
     c.env.DB,
-    "SELECT id, name, address, distance, tint FROM cafes ORDER BY sort_order",
+    "SELECT id, name, address, distance, open_until AS openUntil, tint FROM cafes ORDER BY sort_order",
   );
   return c.json<{ cafes: CafeDTO[] }>({ cafes: rows });
 });
@@ -215,7 +227,11 @@ app.get("/api/cart", requireAuth, async (c) => {
     [c.get("user")!.id],
   );
   let lines: CartLineInput[] = [];
-  try { lines = row ? (JSON.parse(row.data) as CartLineInput[]) : []; } catch { lines = []; }
+  try {
+    lines = row ? (JSON.parse(row.data) as CartLineInput[]) : [];
+  } catch {
+    lines = [];
+  }
   const payload: CartDTO = {
     lines,
     promoCode: row?.promo_code ?? null,
@@ -288,9 +304,7 @@ app.route("/api/pos", posRoutes);
 
 /* ---------------------------- error handling --------------------------- */
 
-app.notFound((c) =>
-  c.json({ error: { code: "NOT_FOUND", message: "Endpoint not found" } }, 404),
-);
+app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "Endpoint not found" } }, 404));
 
 app.onError((err, c) => {
   if (err instanceof ApiError) {
@@ -305,11 +319,13 @@ app.onError((err, c) => {
       err.status as 400,
     );
   }
-  console.error(JSON.stringify({
-    message: "unhandled error",
-    error: err instanceof Error ? err.message : String(err),
-    path: new URL(c.req.url).pathname,
-  }));
+  console.error(
+    JSON.stringify({
+      message: "unhandled error",
+      error: err instanceof Error ? err.message : String(err),
+      path: new URL(c.req.url).pathname,
+    }),
+  );
   return c.json({ error: { code: "INTERNAL", message: "Something went wrong on our end" } }, 500);
 });
 

@@ -3,10 +3,10 @@ import { STATUS_LABEL } from "@/lib/format";
 import type { OrderStatus } from "@/lib/types";
 
 const VARIANT: Record<OrderStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  received: "outline",
-  brewing: "secondary",
-  ready: "default",
-  picked_up: "secondary",
+  received: "secondary",
+  brewing: "default",
+  ready: "outline",
+  picked_up: "outline",
   cancelled: "destructive",
 };
 

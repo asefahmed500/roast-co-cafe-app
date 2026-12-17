@@ -17,6 +17,8 @@ export default defineConfig(async () => {
     test: {
       include: ["worker/test/**/*.spec.ts"],
       setupFiles: ["./worker/test/apply-migrations.ts"],
+      // PBKDF2 runs inside workerd; 5s is tight when the machine is busy.
+      testTimeout: 30_000,
     },
   });
 });

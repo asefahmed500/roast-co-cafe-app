@@ -21,3 +21,8 @@ export const NEXT_ACTION: Partial<Record<OrderStatus, { status: OrderStatus; lab
   brewing: { status: "ready", label: "Mark ready" },
   ready: { status: "picked_up", label: "Mark picked up" },
 };
+
+/** Whole minutes since an order was placed, for kitchen ticket ageing. */
+export function minutesAgo(iso: string, now = Date.now()): number {
+  return Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+}

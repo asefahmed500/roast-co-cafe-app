@@ -1,41 +1,47 @@
-/** Row → API DTO mapping shared by the entry point and route modules. */
+/** Row → DTO mappers. DTOs are the only shapes that leave the Worker. */
 import type { AdminMenuItemDTO, MenuItemDTO, TableDTO, UserDTO } from "../../../shared/types";
 import type { MenuRow, TableRow, UserRow } from "./db";
 
-export const toUserDTO = (user: UserRow): UserDTO => ({
-  id: user.id,
-  email: user.email,
-  name: user.name,
-  points: user.points,
-  tier: user.tier,
-  coffeeStamps: user.coffee_stamps,
-  role: (user.role as UserDTO["role"]) ?? "customer",
-});
+export function toUserDTO(row: UserRow): UserDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role as UserDTO["role"],
+    points: row.points,
+    tier: row.tier,
+    coffeeStamps: row.coffee_stamps,
+  };
+}
 
-export const toMenuDTO = (row: MenuRow): MenuItemDTO => ({
-  id: row.id,
-  name: row.name,
-  description: row.description,
-  price: row.price,
-  illustration: row.illustration as MenuItemDTO["illustration"],
-  category: row.category as MenuItemDTO["category"],
-  rating: row.rating,
-  reviews: row.reviews,
-  minutes: row.minutes,
-  tint: row.tint,
-});
+export function toMenuDTO(row: MenuRow): MenuItemDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    category: row.category as MenuItemDTO["category"],
+    illustration: row.illustration as MenuItemDTO["illustration"],
+    rating: row.rating,
+    reviews: row.reviews,
+    minutes: row.minutes,
+    tint: row.tint,
+  };
+}
 
-export const toAdminMenuDTO = (row: MenuRow & { active: number }): AdminMenuItemDTO => ({
-  ...toMenuDTO(row),
-  active: row.active === 1,
-});
+export function toAdminMenuDTO(row: MenuRow): AdminMenuItemDTO {
+  return { ...toMenuDTO(row), active: row.active === 1, sortOrder: row.sort_order };
+}
 
-export const toTableDTO = (row: TableRow): TableDTO => ({
-  id: row.id,
-  cafeId: row.cafe_id,
-  label: row.label,
-  seats: row.seats,
-  active: row.active === 1,
-  qrToken: row.qr_token,
-  openOrders: row.open_orders ?? 0,
-});
+export function toTableDTO(row: TableRow): TableDTO {
+  return {
+    id: row.id,
+    cafeId: row.cafe_id,
+    label: row.label,
+    seats: row.seats,
+    qrToken: row.qr_token,
+    active: row.active === 1,
+    openOrders: row.open_orders ?? 0,
+    createdAt: row.created_at,
+  };
+}

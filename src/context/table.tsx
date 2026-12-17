@@ -1,46 +1,35 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ScannedTableDTO } from "../../shared/types";
-import { readPreference, TABLE_KEY, writePreference } from "@/lib/storage";
+import { getJson, setJson } from "@/lib/storage";
+
+const TABLE_KEY = "roastco.table";
 
 type TableContextValue = {
   table: ScannedTableDTO | null;
-  setTable: (table: ScannedTableDTO) => void;
-  clearTable: () => void;
+  setTable: (table: ScannedTableDTO | null) => void;
 };
 
 const TableContext = createContext<TableContextValue | null>(null);
 
-/** Remembers the table a customer scanned so checkout can attach the order to it. */
 export function TableProvider({ children }: { children: React.ReactNode }) {
   const [table, setTableState] = useState<ScannedTableDTO | null>(null);
 
   useEffect(() => {
-    void readPreference(TABLE_KEY).then((raw) => {
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw) as ScannedTableDTO;
-        if (parsed?.id && parsed?.label) setTableState(parsed);
-      } catch {
-        // Ignore a corrupted preference and let the customer rescan.
-      }
+    let cancelled = false;
+    void getJson<ScannedTableDTO>(TABLE_KEY).then((stored) => {
+      if (!cancelled && stored) setTableState(stored);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const setTable = useCallback((next: ScannedTableDTO) => {
+  const setTable = useCallback((next: ScannedTableDTO | null) => {
     setTableState(next);
-    void writePreference(TABLE_KEY, JSON.stringify(next));
+    void setJson(TABLE_KEY, next);
   }, []);
 
-  const clearTable = useCallback(() => {
-    setTableState(null);
-    void writePreference(TABLE_KEY, null);
-  }, []);
-
-  const value = useMemo<TableContextValue>(
-    () => ({ table, setTable, clearTable }),
-    [table, setTable, clearTable],
-  );
-
+  const value = useMemo<TableContextValue>(() => ({ table, setTable }), [table, setTable]);
   return <TableContext.Provider value={value}>{children}</TableContext.Provider>;
 }
 

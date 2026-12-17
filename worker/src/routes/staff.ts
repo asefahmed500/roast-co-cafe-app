@@ -255,11 +255,10 @@ staff.get("/stats", async (c) => {
       // A malformed snapshot must not break the dashboard.
     }
   }
-  const tableParams: D1Param[] = cafeId ? [cafeId] : [];
   const tableRow = await first<{ count: number }>(
     c.env.DB,
     `SELECT COUNT(*) AS count FROM dining_tables ${cafeId ? "WHERE cafe_id = ? AND active = 1" : "WHERE active = 1"}`,
-    tableParams,
+    cafeId ? [cafeId] : [],
   );
 
   const stats: AdminStatsDTO = {

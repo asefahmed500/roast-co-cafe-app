@@ -34,39 +34,50 @@ const FILTERS: Array<{ value: "all" | OrderStatus; label: string }> = [
 
 export default function OrdersPage() {
   const { selectedCafe } = useCafe();
+  const cafeId = selectedCafe?.id;
   const [filter, setFilter] = useState<"all" | OrderStatus>("all");
   const [orders, setOrders] = useState<StaffOrderDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<StaffOrderDTO | null>(null);
 
-  const load = useCallback(async () => {
-    if (!selectedCafe) return;
-    try {
-      const result = await api.staffOrders({
-        cafeId: selectedCafe.id,
-        status: filter === "all" ? undefined : filter,
-      });
-      setOrders(result.orders);
-      setError(null);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Could not load orders.");
-    }
-  }, [selectedCafe, filter]);
+  const fetchOrders = useCallback(
+    () =>
+      api
+        .staffOrders({ cafeId, status: filter === "all" ? undefined : filter })
+        .then((result) => result.orders),
+    [cafeId, filter],
+  );
 
   useEffect(() => {
-    setOrders(null);
-    void load();
-    const timer = setInterval(() => void load(), 20_000);
-    return () => clearInterval(timer);
-  }, [load]);
+    let cancelled = false;
+    const refresh = () => {
+      fetchOrders()
+        .then((list) => {
+          if (cancelled) return;
+          setOrders(list);
+          setError(null);
+        })
+        .catch((caught) => {
+          if (!cancelled) {
+            setError(caught instanceof ApiError ? caught.message : "Could not load orders.");
+          }
+        });
+    };
+    refresh();
+    const timer = setInterval(refresh, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [fetchOrders]);
 
   const advance = async (order: StaffOrderDTO, status: OrderStatus) => {
     setBusyId(order.id);
     try {
       await api.updateOrderStatus(order.id, status);
       toast.success(`Order #${order.orderNumber} · ${status.replace("_", " ")}`);
-      await load();
+      setOrders(await fetchOrders());
     } catch (caught) {
       toast.error(caught instanceof ApiError ? caught.message : "Could not update the order.");
     } finally {
@@ -83,13 +94,27 @@ export default function OrdersPage() {
             {selectedCafe ? `${selectedCafe.name} · live order board` : "Live order board"}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void load()}>
-          <RefreshCw />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            fetchOrders()
+              .then(setOrders)
+              .catch(() => setError("Could not refresh."));
+          }}
+        >
+          <RefreshCw data-icon="inline-start" />
           Refresh
         </Button>
       </div>
 
-      <Tabs value={filter} onValueChange={(value) => setFilter(value as "all" | OrderStatus)}>
+      <Tabs
+        value={filter}
+        onValueChange={(value) => {
+          setOrders(null);
+          setFilter(value as "all" | OrderStatus);
+        }}
+      >
         <TabsList className="w-full justify-start overflow-x-auto">
           {FILTERS.map((entry) => (
             <TabsTrigger key={entry.value} value={entry.value}>
@@ -200,7 +225,7 @@ export default function OrdersPage() {
           if (!open) setCancelTarget(null);
         }}
         title={`Cancel order #${cancelTarget?.orderNumber ?? ""}?`}
-        description="This stops the order and notifies nothing further. The customer keeps their order history."
+        description="This stops the order for good. The customer keeps it in their order history."
         confirmLabel="Cancel order"
         destructive
         onConfirm={() => {

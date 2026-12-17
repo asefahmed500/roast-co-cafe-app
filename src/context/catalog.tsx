@@ -1,46 +1,55 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { CafeDTO, MenuItemDTO } from "../../shared/types";
 import { api } from "@/lib/api";
-import { cafes as seedCafes, menuItems as seedMenu } from "@/data/menu";
+import { FALLBACK_CAFES, FALLBACK_MENU } from "@/data/menu";
 
 type CatalogContextValue = {
   menu: MenuItemDTO[];
   cafes: CafeDTO[];
-  isLoading: boolean;
-  error: string | null;
+  loading: boolean;
+  offline: boolean;
+  item: (id: string) => MenuItemDTO | undefined;
+  cafe: (id: string) => CafeDTO | undefined;
   refresh: () => Promise<void>;
 };
-
-const fallbackMenu: MenuItemDTO[] = seedMenu.map((item) => ({ ...item }));
-const fallbackCafes: CafeDTO[] = seedCafes.map(({ selected: _selected, ...cafe }) => cafe);
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
-  const [menu, setMenu] = useState<MenuItemDTO[]>(fallbackMenu);
-  const [cafes, setCafes] = useState<CafeDTO[]>(fallbackCafes);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuItemDTO[]>(FALLBACK_MENU);
+  const [cafes, setCafes] = useState<CafeDTO[]>(FALLBACK_CAFES);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [menuResult, cafeResult] = await Promise.all([api.getMenu(), api.getCafes()]);
+      const [menuResult, cafeResult] = await Promise.all([api.menu(), api.cafes()]);
       setMenu(menuResult.items);
       setCafes(cafeResult.cafes);
-      setError(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not load the menu");
-      // Seeded data keeps the UI usable while the API is unreachable.
+      setOffline(false);
+    } catch {
+      // Keep the bundled catalog: browsing works without a connection.
+      setOffline(true);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const value = useMemo<CatalogContextValue>(
-    () => ({ menu, cafes, isLoading, error, refresh }),
-    [menu, cafes, isLoading, error, refresh],
+    () => ({
+      menu,
+      cafes,
+      loading,
+      offline,
+      item: (id) => menu.find((entry) => entry.id === id),
+      cafe: (id) => cafes.find((entry) => entry.id === id),
+      refresh,
+    }),
+    [menu, cafes, loading, offline, refresh],
   );
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;

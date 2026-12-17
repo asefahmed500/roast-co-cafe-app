@@ -6,8 +6,8 @@ import { Coffee } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -61,42 +61,44 @@ export default function LoginPage() {
             <CardDescription>Staff and admin accounts only.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="staff@roastco.app"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  className="h-10"
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Your password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className="h-10"
-                />
-              </div>
+            <form onSubmit={submit} noValidate>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="email">Email</FieldLabel>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="staff@roastco.app"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="h-10"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="password">Password</FieldLabel>
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Your password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className="h-10"
+                  />
+                </Field>
 
-              {error ? (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              ) : null}
+                {error ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                ) : null}
 
-              <Button type="submit" size="lg" className="h-10 w-full" disabled={busy}>
-                {busy ? <Spinner /> : null}
-                Sign in
-              </Button>
+                <Button type="submit" size="lg" className="h-10 w-full" disabled={busy}>
+                  {busy ? <Spinner data-icon="inline-start" /> : null}
+                  Sign in
+                </Button>
+              </FieldGroup>
             </form>
           </CardContent>
         </Card>

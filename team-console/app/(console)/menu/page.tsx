@@ -15,8 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -34,7 +35,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { taka } from "@/lib/format";
@@ -51,14 +51,7 @@ type FormState = {
   active: boolean;
 };
 
-const EMPTY_FORM: FormState = {
-  name: "",
-  description: "",
-  price: "",
-  category: "Hot",
-  minutes: "5",
-  active: true,
-};
+const EMPTY_FORM: FormState = { name: "", description: "", price: "", category: "Hot", minutes: "5", active: true };
 
 export default function MenuPage() {
   const { user } = useAuth();
@@ -72,6 +65,7 @@ export default function MenuPage() {
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   const load = useCallback(async () => {
     if (!isAdmin) return;
@@ -86,8 +80,24 @@ export default function MenuPage() {
   }, [isAdmin]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!isAdmin) return;
+    let cancelled = false;
+    api
+      .adminMenu()
+      .then((result) => {
+        if (cancelled) return;
+        setItems(result.items);
+        setError(null);
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        setError(caught instanceof ApiError ? caught.message : "Could not load the menu.");
+        setItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, tick]);
 
   const visible = useMemo(() => {
     if (!items) return null;
@@ -191,12 +201,12 @@ export default function MenuPage() {
           <p className="text-sm text-muted-foreground">Items, prices and availability for every café.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            <RefreshCw />
+          <Button variant="outline" size="sm" onClick={() => setTick((value) => value + 1)}>
+            <RefreshCw data-icon="inline-start" />
             Refresh
           </Button>
           <Button size="sm" onClick={openCreate}>
-            <Plus />
+            <Plus data-icon="inline-start" />
             New item
           </Button>
         </div>
@@ -295,9 +305,9 @@ export default function MenuPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="item-name">Name</Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="item-name">Name</FieldLabel>
               <Input
                 id="item-name"
                 value={form.name}
@@ -305,9 +315,9 @@ export default function MenuPage() {
                 placeholder="Flat white"
               />
               {issues.name ? <p className="text-xs text-destructive">{issues.name}</p> : null}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="item-description">Description</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="item-description">Description</FieldLabel>
               <Textarea
                 id="item-description"
                 value={form.description}
@@ -316,10 +326,10 @@ export default function MenuPage() {
                 rows={2}
               />
               {issues.description ? <p className="text-xs text-destructive">{issues.description}</p> : null}
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="item-price">Price (৳)</Label>
+              <Field>
+                <FieldLabel htmlFor="item-price">Price (৳)</FieldLabel>
                 <Input
                   id="item-price"
                   type="number"
@@ -329,9 +339,9 @@ export default function MenuPage() {
                   placeholder="250"
                 />
                 {issues.price ? <p className="text-xs text-destructive">{issues.price}</p> : null}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="item-minutes">Prep minutes</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="item-minutes">Prep minutes</FieldLabel>
                 <Input
                   id="item-minutes"
                   type="number"
@@ -340,10 +350,10 @@ export default function MenuPage() {
                   onChange={(event) => setForm({ ...form, minutes: event.target.value })}
                 />
                 {issues.minutes ? <p className="text-xs text-destructive">{issues.minutes}</p> : null}
-              </div>
+              </Field>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="item-category">Category</Label>
+            <Field>
+              <FieldLabel htmlFor="item-category">Category</FieldLabel>
               <Select
                 value={form.category}
                 onValueChange={(value) => setForm({ ...form, category: value as string })}
@@ -360,10 +370,10 @@ export default function MenuPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+            </Field>
+            <Field orientation="horizontal" className="justify-between rounded-lg border px-3 py-2">
               <div>
-                <Label htmlFor="item-active">Available to order</Label>
+                <FieldLabel htmlFor="item-active">Available to order</FieldLabel>
                 <p className="text-xs text-muted-foreground">Archived items stay in past orders.</p>
               </div>
               <Switch
@@ -371,8 +381,8 @@ export default function MenuPage() {
                 checked={form.active}
                 onCheckedChange={(checked) => setForm({ ...form, active: checked })}
               />
-            </div>
-          </div>
+            </Field>
+          </FieldGroup>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>

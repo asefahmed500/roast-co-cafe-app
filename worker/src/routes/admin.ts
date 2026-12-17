@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import type { AdminMenuItemDTO } from "../../../shared/types";
 import { menuItemSchema, menuItemUpdateSchema } from "../../../shared/validation";
-import { all, first, run, type MenuRow } from "../lib/db";
+import { all, first, run, type D1Param, type MenuRow } from "../lib/db";
 import { toAdminMenuDTO } from "../lib/dto";
 import { errors, parseOrThrow } from "../lib/errors";
 import { jsonBody, requireAuth, requireRole, type AppEnv } from "../lib/request";
@@ -17,14 +17,12 @@ const TINT_BY_CATEGORY: Record<string, string> = {
 const slugify = (name: string): string =>
   name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
-type AdminMenuRow = MenuRow & { active: number };
-
 const adminMenu = new Hono<AppEnv>();
 
 adminMenu.use("*", requireAuth, requireRole("admin"));
 
 adminMenu.get("/", async (c) => {
-  const rows = await all<AdminMenuRow>(c.env.DB, "SELECT * FROM menu_items ORDER BY sort_order, name");
+  const rows = await all<MenuRow>(c.env.DB, "SELECT * FROM menu_items ORDER BY sort_order, name");
   return c.json<{ items: AdminMenuItemDTO[] }>({ items: rows.map(toAdminMenuDTO) });
 });
 
@@ -42,7 +40,10 @@ adminMenu.post("/", async (c) => {
     );
   }
 
-  const max = await first<{ next: number }>(c.env.DB, "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM menu_items");
+  const max = await first<{ next: number }>(
+    c.env.DB,
+    "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM menu_items",
+  );
   await run(
     c.env.DB,
     `INSERT INTO menu_items
@@ -63,18 +64,18 @@ adminMenu.post("/", async (c) => {
       input.sortOrder ?? max?.next ?? 1,
     ],
   );
-  const row = await first<AdminMenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
+  const row = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
   return c.json<{ item: AdminMenuItemDTO }>({ item: toAdminMenuDTO(row!) }, 201);
 });
 
 adminMenu.put("/:id", async (c) => {
   const input = parseOrThrow(menuItemUpdateSchema, await jsonBody(c));
   const id = c.req.param("id");
-  const existing = await first<AdminMenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
+  const existing = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
   if (!existing) throw errors.notFound("Menu item not found");
 
   const sets: string[] = [];
-  const params: Array<string | number> = [];
+  const params: D1Param[] = [];
   const set = (column: string, value: string | number) => {
     sets.push(`${column} = ?`);
     params.push(value);
@@ -96,7 +97,7 @@ adminMenu.put("/:id", async (c) => {
 
   params.push(id);
   await run(c.env.DB, `UPDATE menu_items SET ${sets.join(", ")} WHERE id = ?`, params);
-  const row = await first<AdminMenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
+  const row = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
   return c.json<{ item: AdminMenuItemDTO }>({ item: toAdminMenuDTO(row!) });
 });
 
@@ -104,7 +105,7 @@ adminMenu.delete("/:id", async (c) => {
   const id = c.req.param("id");
   const existing = await first<{ id: string }>(c.env.DB, "SELECT id FROM menu_items WHERE id = ?", [id]);
   if (!existing) throw errors.notFound("Menu item not found");
-  // Soft delete (idempotent): past orders keep their snapshot and the id stays reserved.
+  // Soft delete: past orders keep their snapshot and the id stays reserved.
   await run(c.env.DB, "UPDATE menu_items SET active = 0 WHERE id = ?", [id]);
   return c.json({ ok: true });
 });

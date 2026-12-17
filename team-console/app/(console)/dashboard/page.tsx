@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Armchair, RefreshCw, ShoppingBag, Timer, Wallet } from "lucide-react";
+import { Armchair, ChefHat, RefreshCw, ShoppingBag, Timer, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
@@ -15,28 +14,35 @@ import type { AdminStatsDTO } from "@/lib/types";
 
 export default function DashboardPage() {
   const { selectedCafe } = useCafe();
+  const cafeId = selectedCafe?.id;
   const [stats, setStats] = useState<AdminStatsDTO | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!selectedCafe) return;
-    setLoading(true);
-    try {
-      setStats(await api.stats(selectedCafe.id));
-      setError(null);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Could not load today's numbers.");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCafe]);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 30_000);
-    return () => clearInterval(timer);
-  }, [load]);
+    if (!cafeId) return;
+    let cancelled = false;
+    const refresh = () => {
+      api
+        .stats(cafeId)
+        .then((data) => {
+          if (cancelled) return;
+          setStats(data);
+          setError(null);
+        })
+        .catch((caught) => {
+          if (!cancelled) {
+            setError(caught instanceof ApiError ? caught.message : "Could not load today's numbers.");
+          }
+        });
+    };
+    refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [cafeId, tick]);
 
   const cards = [
     { label: "Orders today", value: stats ? String(stats.ordersToday) : "—", icon: ShoppingBag },
@@ -54,8 +60,8 @@ export default function DashboardPage() {
             {selectedCafe ? `${selectedCafe.name} · today at a glance` : "Today at a glance"}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={loading ? "animate-spin" : undefined} />
+        <Button variant="outline" size="sm" onClick={() => setTick((value) => value + 1)}>
+          <RefreshCw data-icon="inline-start" />
           Refresh
         </Button>
       </div>
@@ -78,7 +84,7 @@ export default function DashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {loading && !stats ? (
+                {stats === null ? (
                   <Skeleton className="h-8 w-20" />
                 ) : (
                   <p className="text-2xl font-semibold tracking-tight">{card.value}</p>
@@ -96,16 +102,19 @@ export default function DashboardPage() {
             <CardDescription>By cups and plates ordered.</CardDescription>
           </CardHeader>
           <CardContent>
-            {loading && !stats ? (
+            {stats === null ? (
               <div className="flex flex-col gap-2">
                 <Skeleton className="h-6 w-full" />
                 <Skeleton className="h-6 w-full" />
                 <Skeleton className="h-6 w-full" />
               </div>
-            ) : stats && stats.topItems.length > 0 ? (
+            ) : stats.topItems.length > 0 ? (
               <ol className="flex flex-col gap-2">
                 {stats.topItems.map((item, index) => (
-                  <li key={item.name} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                  <li
+                    key={item.name}
+                    className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm"
+                  >
                     <span className="flex items-center gap-2">
                       <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                         {index + 1}
@@ -128,16 +137,20 @@ export default function DashboardPage() {
             <CardDescription>Jump straight into the floor tools.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
+            <Link href="/kitchen" className={buttonVariants({ variant: "outline", className: "h-10 justify-start" })}>
+              <ChefHat data-icon="inline-start" />
+              Work the kitchen board
+            </Link>
             <Link href="/orders" className={buttonVariants({ variant: "outline", className: "h-10 justify-start" })}>
-              <ShoppingBag />
-              Work the order board
+              <ShoppingBag data-icon="inline-start" />
+              See every order
             </Link>
             <Link href="/pos" className={buttonVariants({ variant: "outline", className: "h-10 justify-start" })}>
-              <Wallet />
+              <Wallet data-icon="inline-start" />
               Take a counter order
             </Link>
             <Link href="/tables" className={buttonVariants({ variant: "outline", className: "h-10 justify-start" })}>
-              <Armchair />
+              <Armchair data-icon="inline-start" />
               Manage tables &amp; QR menus
             </Link>
           </CardContent>

@@ -1,84 +1,85 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { UserDTO } from "../../shared/types";
-import { ApiRequestError, api, getAuthToken, initToken, setAuthToken } from "@/lib/api";
-import { writeFavorites } from "@/lib/storage";
+import { api, setAuthToken } from "@/lib/api";
+import { getStored, removeStored, setStored } from "@/lib/storage";
+
+const TOKEN_KEY = "roastco.token";
 
 type AuthContextValue = {
   user: UserDTO | null;
-  isLoading: boolean;
-  isSignedIn: boolean;
+  ready: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signInDemo: () => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
+  signInDemo: () => Promise<void>;
   signOut: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserDTO | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const refresh = useCallback(async () => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const result = await api.me();
-        setUser(result.user);
-        return;
-      } catch (error) {
-        // Only an explicit auth rejection invalidates the saved session.
-        // A network or server hiccup must not sign the user out.
-        if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 429) {
-          setAuthToken(null);
-          setUser(null);
-          return;
-        }
-        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
-      }
-    }
-    setUser(null); // keep the token so the next launch can retry
-  }, []);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      await initToken();
-      if (!getAuthToken()) setUser(null);
-      else if (!cancelled) await refresh();
-      if (!cancelled) setIsLoading(false);
-    })();
-    return () => { cancelled = true; };
-  }, [refresh]);
+    const boot = async () => {
+      const stored = await getStored(TOKEN_KEY);
+      if (cancelled) return;
+      if (!stored) {
+        setReady(true);
+        return;
+      }
+      setAuthToken(stored);
+      try {
+        const result = await api.me();
+        if (!cancelled) setUser(result.user);
+      } catch {
+        setAuthToken(null);
+        await removeStored(TOKEN_KEY);
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    };
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const result = await api.login({ email, password });
+  const accept = useCallback(async (result: { token: string; user: UserDTO }) => {
     setAuthToken(result.token);
+    await setStored(TOKEN_KEY, result.token);
     setUser(result.user);
   }, []);
 
-  const signInDemo = useCallback(async () => {
-    const result = await api.demoLogin();
-    await writeFavorites(result.user.id, result.favorites);
-    setAuthToken(result.token);
-    setUser(result.user);
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => accept(await api.login({ email, password })),
+    [accept],
+  );
 
-  const signUp = useCallback(async (name: string, email: string, password: string) => {
-    const result = await api.register({ name, email, password });
-    setAuthToken(result.token);
-    setUser(result.user);
-  }, []);
+  const signUp = useCallback(
+    async (name: string, email: string, password: string) => accept(await api.register({ name, email, password })),
+    [accept],
+  );
+
+  const signInDemo = useCallback(async () => accept(await api.demo()), [accept]);
 
   const signOut = useCallback(async () => {
-    try { await api.logout(); } catch { /* local sign-out still succeeds */ }
+    await api.logout().catch(() => undefined);
     setAuthToken(null);
+    await removeStored(TOKEN_KEY);
     setUser(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const result = await api.me();
+    setUser(result.user);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, isSignedIn: user !== null, signIn, signInDemo, signUp, signOut, refresh }),
-    [user, isLoading, signIn, signInDemo, signUp, signOut, refresh],
+    () => ({ user, ready, signIn, signUp, signInDemo, signOut, refreshUser }),
+    [user, ready, signIn, signUp, signInDemo, signOut, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

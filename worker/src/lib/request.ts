@@ -1,41 +1,44 @@
-/** Shared Hono context, auth middleware and request helpers. */
-import { createMiddleware } from "hono/factory";
-import { bearerToken, userFromToken } from "./auth";
-import { errors } from "./errors";
+/** Request plumbing: body parsing, client identity and auth guards. */
+import type { Context, MiddlewareHandler, Next } from "hono";
+import { bearerToken, userForToken } from "./auth";
 import type { UserRow } from "./db";
+import { errors } from "./errors";
 
-export type Variables = { user: UserRow | null };
-export type AppEnv = { Bindings: CloudflareBindings; Variables: Variables };
+export type AppEnv = {
+  Bindings: CloudflareBindings;
+  Variables: { user: UserRow };
+};
 
-export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  const token = bearerToken(c.req.header("Authorization"));
-  if (!token) throw errors.unauthorized();
-  const user = await userFromToken(c.env.DB, token);
-  if (!user) throw errors.unauthorized("Your session has expired. Please sign in again.");
-  c.set("user", user);
-  await next();
-});
+export type AppContext = Context<AppEnv>;
 
-/** Use after requireAuth: rejects anyone whose role is not listed. */
-export const requireRole = (...roles: string[]) =>
-  createMiddleware<AppEnv>(async (c, next) => {
-    const user = c.get("user");
-    if (!user) throw errors.unauthorized();
-    if (!roles.includes(user.role)) throw errors.forbidden("This area is for café team members only");
-    await next();
-  });
-
-export function clientIp(c: {
-  req: { header: (name: string) => string | undefined };
-}): string {
-  return c.req.header("CF-Connecting-IP") ?? c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ?? "unknown";
-}
-
-/** Malformed JSON is a client error, never a 500. */
-export async function jsonBody(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
+export async function jsonBody(c: AppContext): Promise<unknown> {
   try {
     return await c.req.json();
   } catch {
-    throw errors.badRequest("Malformed JSON body");
+    throw errors.badRequest("Request body must be valid JSON");
   }
+}
+
+export function clientIp(c: AppContext): string {
+  return (
+    c.req.header("CF-Connecting-IP") ??
+    c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ??
+    "local"
+  );
+}
+
+export const requireAuth: MiddlewareHandler<AppEnv> = async (c: AppContext, next: Next) => {
+  const token = bearerToken(c.req.header("Authorization"));
+  const user = token ? await userForToken(c.env.DB, token) : null;
+  if (!user) throw errors.unauthorized();
+  c.set("user", user);
+  await next();
+};
+
+export function requireRole(...roles: string[]): MiddlewareHandler<AppEnv> {
+  return async (c: AppContext, next: Next) => {
+    const user = c.get("user");
+    if (!user || !roles.includes(user.role)) throw errors.forbidden();
+    await next();
+  };
 }

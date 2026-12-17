@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Roast & Co. Team Console
 
-## Getting Started
+The staff and admin web app for Roast & Co., built with Next.js 16 (App Router),
+Tailwind CSS v4 and shadcn/ui. It talks to the Cloudflare Worker API in `../worker`
+and shares its contracts from `../shared/types.ts`.
 
-First, run the development server:
+## Pages
+
+- `/login` - team sign-in. Customer accounts are refused.
+- `/dashboard` - today's orders, revenue, open orders, tables and top sellers.
+- `/orders` - live order board with real status transitions and cancellation.
+- `/pos` - counter POS: build a ticket, assign a table, take payment.
+- `/menu` - admin-only menu CRUD (prices, categories, availability).
+- `/tables` - tables and printable QR menus per café.
+
+Roles come from the API (`customer` / `staff` / `admin`); staff see the floor
+tools and only admins see menu management.
+
+## Run
+
+The API must be running first (`npm run worker:dev` in the repo root).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # API + customer app URLs
+npm run dev -- -p 3100       # http://localhost:3100
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Seeded accounts (see the root README) use the password `Password123!`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Check
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run build     # production build + type check
+npm run lint
+npx playwright test -c ../playwright.console.config.ts --headed   # from the repo root
+```
