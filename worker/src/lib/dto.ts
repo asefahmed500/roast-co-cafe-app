@@ -11,6 +11,7 @@ export function toUserDTO(row: UserRow): UserDTO {
     points: row.points,
     tier: row.tier,
     coffeeStamps: row.coffee_stamps,
+    platformAdmin: row.platform_admin === 1,
   };
 }
 
@@ -51,7 +52,9 @@ export function toTableDTO(row: TableRow): TableDTO {
   };
 }
 
-export function toStaffDTO(row: UserRow & { cafe_name?: string | null }): StaffMemberDTO {
+export function toStaffDTO(
+  row: UserRow & { cafe_name?: string | null; tenant_name?: string | null },
+): StaffMemberDTO {
   return {
     id: row.id,
     name: row.name,
@@ -61,5 +64,8 @@ export function toStaffDTO(row: UserRow & { cafe_name?: string | null }): StaffM
     createdAt: row.created_at,
     cafeId: row.cafe_id ?? null,
     cafeName: row.cafe_name ?? null,
+    tenantId: row.tenant_id ?? null,
+    tenantName: row.tenant_name ?? null,
+    platformAdmin: row.platform_admin === 1,
   };
 }

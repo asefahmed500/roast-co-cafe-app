@@ -13,13 +13,33 @@ import { all, first, run, type D1Param, type OrderRow, type TableRow, type UserR
 import { toOrderDTO, assertTransition, createOrder } from "../lib/orders";
 import { toTableDTO } from "../lib/dto";
 import { errors, parseOrThrow } from "../lib/errors";
-import { jsonBody, requireAuth, requireRole, type AppEnv } from "../lib/request";
+import { jsonBody, requireAuth, requireRole, withTenant, type AppEnv, type AppContext } from "../lib/request";
+import { assertCafeTenant, tenantOfCafe } from "../lib/tenant";
 
 const OPEN_STATUSES = "('received','brewing','ready')";
 
 const staff = new Hono<AppEnv>();
 
-staff.use("*", requireAuth, requireRole("staff", "admin"));
+staff.use("*", requireAuth, requireRole("staff", "admin"), withTenant);
+
+/** Loads an order only if it belongs to the actor's business (or they run the platform). */
+async function orderForActor(c: AppContext, id: string): Promise<OrderRow> {
+  const row = await first<OrderRow>(
+    c.env.DB,
+    `SELECT o.*, t.label AS table_label, u.name AS customer_name, u.email AS customer_email
+       FROM orders o
+       LEFT JOIN dining_tables t ON t.id = o.table_id
+       JOIN users u ON u.id = o.user_id
+      WHERE o.id = ?`,
+    [id],
+  );
+  if (!row) throw errors.notFound("Order not found");
+  const scope = c.get("tenantId");
+  if (scope && (await tenantOfCafe(c.env.DB, row.cafe_id)) !== scope) {
+    throw errors.notFound("Order not found");
+  }
+  return row;
+}
 
 /* -------------------------------- orders -------------------------------- */
 
@@ -30,7 +50,13 @@ staff.get("/orders", async (c) => {
 
   const conditions: string[] = [];
   const params: D1Param[] = [];
+  const scope = c.get("tenantId");
+  if (scope) {
+    conditions.push("o.cafe_id IN (SELECT id FROM cafes WHERE tenant_id = ?)");
+    params.push(scope);
+  }
   if (cafeId) {
+    await assertCafeTenant(c.env.DB, scope, cafeId);
     conditions.push("o.cafe_id = ?");
     params.push(cafeId);
   }
@@ -59,16 +85,7 @@ staff.get("/orders", async (c) => {
 });
 
 staff.get("/orders/:id", async (c) => {
-  const row = await first<OrderRow>(
-    c.env.DB,
-    `SELECT o.*, t.label AS table_label, u.name AS customer_name, u.email AS customer_email
-       FROM orders o
-       LEFT JOIN dining_tables t ON t.id = o.table_id
-       JOIN users u ON u.id = o.user_id
-      WHERE o.id = ?`,
-    [c.req.param("id")],
-  );
-  if (!row) throw errors.notFound("Order not found");
+  const row = await orderForActor(c, c.req.param("id"));
   const order: StaffOrderDTO = {
     ...toOrderDTO(row),
     customerName: row.customer_name ?? "Guest",
@@ -80,8 +97,7 @@ staff.get("/orders/:id", async (c) => {
 staff.patch("/orders/:id/status", async (c) => {
   const input = parseOrThrow(orderStatusUpdateSchema, await jsonBody(c));
   const id = c.req.param("id");
-  const row = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [id]);
-  if (!row) throw errors.notFound("Order not found");
+  const row = await orderForActor(c, id);
 
   assertTransition(row.status, input.status);
   // Each step records when it happened: this drives tracking and prep times.
@@ -116,8 +132,7 @@ staff.patch("/orders/:id/status", async (c) => {
 staff.patch("/orders/:id/payment", async (c) => {
   const input = parseOrThrow(orderPaymentUpdateSchema, await jsonBody(c));
   const id = c.req.param("id");
-  const row = await first<OrderRow>(c.env.DB, "SELECT * FROM orders WHERE id = ?", [id]);
-  if (!row) throw errors.notFound("Order not found");
+  const row = await orderForActor(c, id);
   if (row.status === "cancelled") throw errors.conflict("A cancelled order cannot be paid");
 
   const paymentStatus = input.paid ? "paid" : row.payment === "cash" ? "pay_at_counter" : "pending";
@@ -138,6 +153,7 @@ staff.patch("/orders/:id/payment", async (c) => {
 /** Counter (POS) order taken by staff, optionally for a registered customer. */
 staff.post("/orders", async (c) => {
   const input = parseOrThrow(staffOrderSchema, await jsonBody(c));
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), input.cafeId);
   const customer = input.customerEmail
     ? await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE email = ?", [input.customerEmail.toLowerCase().trim()])
     : await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE id = 'walk-in'", []);
@@ -157,14 +173,25 @@ staff.post("/orders", async (c) => {
 
 staff.get("/tables", async (c) => {
   const cafeId = c.req.query("cafeId");
+  const scope = c.get("tenantId");
+  const conditions: string[] = [];
+  const params: D1Param[] = [];
+  if (cafeId) {
+    await assertCafeTenant(c.env.DB, scope, cafeId);
+    conditions.push("t.cafe_id = ?");
+    params.push(cafeId);
+  } else if (scope) {
+    conditions.push("t.cafe_id IN (SELECT id FROM cafes WHERE tenant_id = ?)");
+    params.push(scope);
+  }
   const rows = await all<TableRow>(
     c.env.DB,
     `SELECT t.*,
             (SELECT COUNT(*) FROM orders o WHERE o.table_id = t.id AND o.status IN ${OPEN_STATUSES}) AS open_orders
        FROM dining_tables t
-      ${cafeId ? "WHERE t.cafe_id = ?" : ""}
+      ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
       ORDER BY t.cafe_id, t.label`,
-    cafeId ? [cafeId] : [],
+    params,
   );
   return c.json<{ tables: TableDTO[] }>({ tables: rows.map(toTableDTO) });
 });
@@ -173,6 +200,7 @@ staff.post("/tables", async (c) => {
   const input = parseOrThrow(tableSchema, await jsonBody(c));
   const cafe = await first<{ id: string }>(c.env.DB, "SELECT id FROM cafes WHERE id = ?", [input.cafeId]);
   if (!cafe) throw errors.badRequest("Unknown café", [{ path: "cafeId", message: "Unknown café" }]);
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), input.cafeId);
 
   const base = `${input.cafeId}-${input.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.slice(0, 60);
   let qrToken = base;
@@ -202,6 +230,7 @@ staff.patch("/tables/:id", async (c) => {
   const id = c.req.param("id");
   const existing = await first<TableRow>(c.env.DB, "SELECT * FROM dining_tables WHERE id = ?", [id]);
   if (!existing) throw errors.notFound("Table not found");
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), existing.cafe_id);
 
   const sets: string[] = [];
   const params: D1Param[] = [];
@@ -234,8 +263,13 @@ staff.patch("/tables/:id", async (c) => {
 
 staff.delete("/tables/:id", async (c) => {
   const id = c.req.param("id");
-  const existing = await first<{ id: string }>(c.env.DB, "SELECT id FROM dining_tables WHERE id = ?", [id]);
+  const existing = await first<{ id: string; cafe_id: string }>(
+    c.env.DB,
+    "SELECT id, cafe_id FROM dining_tables WHERE id = ?",
+    [id],
+  );
   if (!existing) throw errors.notFound("Table not found");
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), existing.cafe_id);
 
   const open = await first<{ count: number }>(
     c.env.DB,
@@ -252,6 +286,7 @@ staff.delete("/tables/:id", async (c) => {
 staff.get("/tables/:id/qr.svg", async (c) => {
   const row = await first<TableRow>(c.env.DB, "SELECT * FROM dining_tables WHERE id = ?", [c.req.param("id")]);
   if (!row) throw errors.notFound("Table not found");
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), row.cafe_id);
 
   const base = c.env.WEB_APP_URL || "http://127.0.0.1:8082";
   const url = `${base.replace(/\/$/, "")}/scan?t=${encodeURIComponent(row.qr_token)}`;
@@ -268,11 +303,16 @@ staff.get("/tables/:id/qr.svg", async (c) => {
 
 staff.get("/stats", async (c) => {
   const cafeId = c.req.query("cafeId");
+  const scope = c.get("tenantId");
   const conditions = ["created_at >= ?"];
   const params: D1Param[] = [new Date().toISOString().slice(0, 10)];
   if (cafeId) {
+    await assertCafeTenant(c.env.DB, scope, cafeId);
     conditions.push("cafe_id = ?");
     params.push(cafeId);
+  } else if (scope) {
+    conditions.push("cafe_id IN (SELECT id FROM cafes WHERE tenant_id = ?)");
+    params.push(scope);
   }
   const rows = await all<{ status: string; total: number; items: string }>(
     c.env.DB,
@@ -295,8 +335,9 @@ staff.get("/stats", async (c) => {
   }
   const tableRow = await first<{ count: number }>(
     c.env.DB,
-    `SELECT COUNT(*) AS count FROM dining_tables ${cafeId ? "WHERE cafe_id = ? AND active = 1" : "WHERE active = 1"}`,
-    cafeId ? [cafeId] : [],
+    `SELECT COUNT(*) AS count FROM dining_tables
+      WHERE active = 1 ${cafeId ? "AND cafe_id = ?" : scope ? "AND cafe_id IN (SELECT id FROM cafes WHERE tenant_id = ?)" : ""}`,
+    cafeId ? [cafeId] : scope ? [scope] : [],
   );
 
   const stats: AdminStatsDTO = {

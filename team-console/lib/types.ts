@@ -17,5 +17,6 @@ export type {
   StaffMemberDTO,
   StaffOrderDTO,
   TableDTO,
+  TenantDTO,
   UserDTO,
 } from "../../shared/types";

@@ -126,8 +126,9 @@ export async function createOrder(
     const promo = await first<{ code: string; percent: number }>(
       db,
       `SELECT code, percent FROM promos
-        WHERE code = ? AND active = 1 AND (cafe_id IS NULL OR cafe_id = ?)`,
-      [input.promoCode.toUpperCase(), input.cafeId],
+        WHERE code = ? AND active = 1 AND (cafe_id IS NULL OR cafe_id = ?)
+          AND tenant_id = (SELECT tenant_id FROM cafes WHERE id = ?)`,
+      [input.promoCode.toUpperCase(), input.cafeId, input.cafeId],
     );
     if (!promo) {
       throw errors.badRequest("That promo code is not valid", [{ path: "promoCode", message: "Invalid promo code" }]);

@@ -13,7 +13,7 @@ import type {
   ScannedTableDTO,
 } from "../../shared/types";
 import { cartSchema, createOrderSchema, loginSchema, registerSchema } from "../../shared/validation";
-import { bearerToken, createSession, destroySession, hashPassword, verifyPassword } from "./lib/auth";
+import { bearerToken, createSession, destroySession, hashPassword, userForToken, verifyPassword } from "./lib/auth";
 import { all, first, run, type MenuRow, type OrderRow, type UserRow } from "./lib/db";
 import { toMenuDTO, toUserDTO } from "./lib/dto";
 import { ApiError, errors, parseOrThrow } from "./lib/errors";
@@ -25,6 +25,7 @@ import staffRoutes from "./routes/staff";
 import posRoutes from "./routes/pos";
 import teamRoutes from "./routes/team";
 import promoRoutes from "./routes/promos";
+import platformRoutes from "./routes/platform";
 
 const app = new Hono<AppEnv>();
 
@@ -184,6 +185,9 @@ app.get("/api/menu", async (c) => {
       "id NOT IN (SELECT item_id FROM menu_availability WHERE cafe_id = ? AND available = 0)",
     );
     params.push(cafeId);
+    // Each business has its own menu.
+    conditions.push("tenant_id = (SELECT tenant_id FROM cafes WHERE id = ?)");
+    params.push(cafeId);
   }
   const rows = await all<MenuRow>(
     c.env.DB,
@@ -202,9 +206,15 @@ app.get("/api/menu/:id", async (c) => {
 });
 
 app.get("/api/cafes", async (c) => {
+  // Team members only see their own business's outlets; customers see all.
+  const token = bearerToken(c.req.header("Authorization"));
+  const viewer = token ? await userForToken(c.env.DB, token) : null;
+  const tenantId = viewer && viewer.platform_admin !== 1 ? viewer.tenant_id : null;
   const rows = await all<CafeDTO>(
     c.env.DB,
-    "SELECT id, name, address, distance, open_until AS openUntil, tint FROM cafes ORDER BY sort_order",
+    `SELECT id, name, address, distance, open_until AS openUntil, tint FROM cafes
+      ${tenantId ? "WHERE tenant_id = ?" : ""} ORDER BY sort_order`,
+    tenantId ? [tenantId] : [],
   );
   return c.json<{ cafes: CafeDTO[] }>({ cafes: rows });
 });
@@ -214,8 +224,9 @@ app.get("/api/promos/:code", async (c) => {
   const promo = await first<PromoDTO>(
     c.env.DB,
     `SELECT code, percent, cafe_id AS cafeId FROM promos
-      WHERE code = ? AND active = 1 AND (cafe_id IS NULL OR cafe_id = ?)`,
-    [c.req.param("code").toUpperCase(), cafeId ?? ""],
+      WHERE code = ? AND active = 1 AND (cafe_id IS NULL OR cafe_id = ?)
+        ${cafeId ? "AND tenant_id = (SELECT tenant_id FROM cafes WHERE id = ?)" : ""}`,
+    cafeId ? [c.req.param("code").toUpperCase(), cafeId, cafeId] : [c.req.param("code").toUpperCase(), ""],
   );
   if (!promo) throw errors.notFound("That promo code is not valid");
   return c.json<{ promo: PromoDTO }>({ promo });
@@ -340,6 +351,7 @@ app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
 app.route("/api/admin/menu", adminMenuRoutes);
 app.route("/api/admin/team", teamRoutes);
 app.route("/api/admin/promos", promoRoutes);
+app.route("/api/platform", platformRoutes);
 app.route("/api/staff", staffRoutes);
 app.route("/api/pos", posRoutes);
 

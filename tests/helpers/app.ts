@@ -8,6 +8,8 @@ export const ACCOUNTS = {
   customer: { email: "maya@roastco.app", password: "Password123!" },
   staff: { email: "staff@roastco.app", password: "Password123!" },
   admin: { email: "admin@roastco.app", password: "Password123!" },
+  platform: { email: "platform@roastco.app", password: "Password123!" },
+  harbor: { email: "harbor@roastco.app", password: "Password123!" },
 };
 
 /**

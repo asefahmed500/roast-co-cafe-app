@@ -12,6 +12,7 @@ import type {
   StaffMemberDTO,
   StaffOrderDTO,
   TableDTO,
+  TenantDTO,
   UserDTO,
 } from "./types";
 
@@ -207,4 +208,12 @@ export const api = {
 
   stats: (cafeId?: string) =>
     request<AdminStatsDTO>(`/api/staff/stats${cafeId ? `?cafeId=${encodeURIComponent(cafeId)}` : ""}`),
+
+  tenants: () => request<{ tenants: TenantDTO[] }>("/api/platform/tenants"),
+
+  createTenant: (name: string) =>
+    request<{ tenant: TenantDTO }>("/api/platform/tenants", { method: "POST", body: { name } }),
+
+  createBranch: (input: { tenantId: string; name: string; address?: string }) =>
+    request<{ branch: { id: string } }>("/api/platform/branches", { method: "POST", body: input }),
 };

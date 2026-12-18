@@ -25,6 +25,8 @@ export type UserDTO = {
   points: number;
   tier: string;
   coffeeStamps: number;
+  /** SaaS operator: oversees every business on the platform. */
+  platformAdmin: boolean;
 };
 
 export type CafeDTO = {
@@ -184,6 +186,20 @@ export type StaffMemberDTO = {
   /** The outlet they work at, or null for every outlet. */
   cafeId: string | null;
   cafeName: string | null;
+  /** The business they belong to. */
+  tenantId: string | null;
+  tenantName: string | null;
+  platformAdmin: boolean;
+};
+
+/** A business on the platform, as the platform admin sees it. */
+export type TenantDTO = {
+  id: string;
+  name: string;
+  slug: string;
+  branches: number;
+  staff: number;
+  createdAt: string;
 };
 
 export type ApiErrorBody = {

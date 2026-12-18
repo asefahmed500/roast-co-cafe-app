@@ -469,6 +469,84 @@ describe("team API", () => {
     expect(member.cafeName).toBe("Banani");
   });
 
+  it("isolates businesses from each other", async () => {
+    const client = apiClient();
+
+    // The public catalogue lists every outlet; a team member only their own.
+    const anonymous = await client.get("/api/cafes");
+    const allCafes = ((await anonymous.json()) as { cafes: Array<{ id: string }> }).cafes;
+    expect(allCafes.map((entry) => entry.id)).toEqual(expect.arrayContaining(["gulshan-2", "harbor-1"]));
+
+    const roastStaff = await signIn("staff@roastco.app", "Password123!");
+    const scoped = await api<{ cafes: Array<{ id: string }> }>("/api/cafes", { token: roastStaff });
+    expect(scoped.data.cafes.map((entry) => entry.id)).not.toContain("harbor-1");
+
+    // Harbor's staff never see Roast & Co. orders, and cannot touch their tables.
+    const harbor = await signIn("harbor@roastco.app", "Password123!");
+    const harborBoard = await api<{ orders: Array<{ id: string }> }>("/api/staff/orders", { token: harbor });
+    const roastBoard = await api<{ orders: Array<{ id: string }> }>("/api/staff/orders", { token: roastStaff });
+    const roastIds = new Set(roastBoard.data.orders.map((order) => order.id));
+    expect(harborBoard.data.orders.every((order) => !roastIds.has(order.id))).toBe(true);
+    expect(
+      (
+        await api("/api/staff/tables/gulshan-2-table-1", {
+          method: "PATCH",
+          token: harbor,
+          body: JSON.stringify({ seats: 3 }),
+        })
+      ).status,
+    ).toBe(404);
+
+    // Menus belong to a business.
+    const harborMenu = await api<{ items: Array<{ id: string }> }>("/api/menu?cafeId=harbor-1");
+    const harborIds = harborMenu.data.items.map((entry) => entry.id);
+    expect(harborIds).toContain("harbor-flat-white");
+    expect(harborIds).not.toContain("caramel-latte");
+
+    const roastAdmin = await signIn("admin@roastco.app", "Password123!");
+    const adminMenu = await api<{ items: Array<{ id: string }> }>("/api/admin/menu", { token: roastAdmin });
+    expect(adminMenu.data.items.map((entry) => entry.id)).not.toContain("harbor-flat-white");
+  });
+
+  it("gives the platform admin a view across every business", async () => {
+    const platform = await signIn("platform@roastco.app", "Password123!");
+    const me = await api<{ user: { platformAdmin: boolean } }>("/api/auth/me", { token: platform });
+    expect(me.data.user.platformAdmin).toBe(true);
+
+    const tenants = await api<{ tenants: Array<{ id: string; branches: number }> }>(
+      "/api/platform/tenants",
+      { token: platform },
+    );
+    expect(tenants.data.tenants.map((entry) => entry.id)).toEqual(
+      expect.arrayContaining(["roast-co", "harbor-coffee"]),
+    );
+
+    // Tenant admins cannot reach the platform tools.
+    const admin = await signIn("admin@roastco.app", "Password123!");
+    expect((await api("/api/platform/tenants", { token: admin })).status).toBe(403);
+
+    // Create a business and its first outlet.
+    const name = `QA Biz ${Date.now().toString().slice(-5)}`;
+    const created = await api<{ tenant: { id: string } }>("/api/platform/tenants", {
+      method: "POST",
+      token: platform,
+      body: JSON.stringify({ name }),
+    });
+    expect(created.status).toBe(201);
+    const branch = await api<{ branch: { id: string } }>("/api/platform/branches", {
+      method: "POST",
+      token: platform,
+      body: JSON.stringify({ tenantId: created.data.tenant.id, name: "Main" }),
+    });
+    expect(branch.status).toBe(201);
+
+    const after = await api<{ tenants: Array<{ id: string; branches: number }> }>(
+      "/api/platform/tenants",
+      { token: platform },
+    );
+    expect(after.data.tenants.find((entry) => entry.id === created.data.tenant.id)?.branches).toBe(1);
+  });
+
   it("opens a demo session with a stocked cart", async () => {
     const demo = await api<{ token: string; user: { email: string } }>("/api/auth/demo", { method: "POST" });
     expect(demo.status).toBe(200);

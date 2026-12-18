@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Armchair,
+  Building2,
   ChefHat,
   Coffee,
   LayoutDashboard,
@@ -35,6 +36,7 @@ const NAV = [
   { href: "/tables", label: "Tables & QR", icon: Armchair },
   { href: "/offers", label: "Offers", icon: Percent, adminOnly: true },
   { href: "/team", label: "Team", icon: Users, adminOnly: true },
+  { href: "/platform", label: "Platform", icon: Building2, platformOnly: true },
 ];
 
 export function ConsoleShell({ user, children }: { user: UserDTO; children: React.ReactNode }) {
@@ -42,7 +44,10 @@ export function ConsoleShell({ user, children }: { user: UserDTO; children: Reac
   const router = useRouter();
   const { signOut } = useAuth();
   const { cafes, selectedCafe, selectCafe } = useCafe();
-  const links = NAV.filter((entry) => !entry.adminOnly || user.role === "admin");
+  const links = NAV.filter((entry) => {
+    if ("platformOnly" in entry && entry.platformOnly) return user.platformAdmin;
+    return !("adminOnly" in entry) || !entry.adminOnly || user.role === "admin";
+  });
 
   const onSignOut = () => {
     signOut();

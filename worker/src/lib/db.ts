@@ -14,6 +14,8 @@ export type UserRow = {
   created_at: string;
   active: number;
   cafe_id?: string | null;
+  tenant_id?: string | null;
+  platform_admin?: number;
 };
 
 export type MenuRow = {
@@ -29,6 +31,7 @@ export type MenuRow = {
   tint: string;
   active: number;
   sort_order: number;
+  tenant_id?: string | null;
 };
 
 export type OrderRow = {

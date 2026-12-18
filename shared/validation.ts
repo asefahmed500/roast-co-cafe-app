@@ -93,6 +93,16 @@ export const promoUpdateSchema = z.object({
   active: z.boolean().optional(),
 });
 
+export const tenantSchema = z.object({
+  name: z.string().trim().min(2, "Enter the business name").max(80),
+});
+
+export const branchSchema = z.object({
+  tenantId: z.string().min(1).max(80),
+  name: z.string().trim().min(2, "Enter the outlet name").max(80),
+  address: z.string().trim().max(160).optional(),
+});
+
 export const menuItemSchema = z.object({
   name: z.string().trim().min(2, "Enter an item name").max(80),
   description: z.string().trim().min(2, "Enter a short description").max(240),
@@ -104,6 +114,8 @@ export const menuItemSchema = z.object({
   minutes: z.number().int().min(1).max(120).optional(),
   active: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(10_000).optional(),
+  /** Context for platform admins: which outlet's business the item belongs to. */
+  cafeId: z.string().max(80).optional(),
 });
 
 export const menuItemUpdateSchema = menuItemSchema.partial();

@@ -84,12 +84,35 @@ test.describe("admin console", () => {
     await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
   });
 
+  test("platform admin creates a business and an outlet", async ({ page }) => {
+    await isolateRateLimit(page);
+    await signInConsole(page, ACCOUNTS.platform.email);
+    await page.getByRole("link", { name: "Platform" }).first().click();
+    await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+
+    const name = `QA Cafe ${Date.now().toString().slice(-5)}`;
+    await page.getByRole("button", { name: "New business" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#tenant-name").fill(name);
+    await dialog.getByRole("button", { name: "Create business" }).click();
+
+    const card = page.getByText(name).first().locator("xpath=ancestor::div[@data-slot='card']");
+    await expect(card).toBeVisible();
+    await expect(card.getByText("0 outlets")).toBeVisible();
+
+    await card.getByRole("button", { name: "Add outlet" }).click();
+    const branchDialog = page.getByRole("dialog");
+    await branchDialog.locator("#branch-name").fill("Main Street");
+    await branchDialog.getByRole("button", { name: "Add outlet" }).click();
+    await expect(card.getByText("1 outlet")).toBeVisible();
+  });
+
   test("admin sees every console page without runtime errors", async ({ page }) => {
     await isolateRateLimit(page);
     const errors = watchForErrors(page);
     await signInConsole(page, ACCOUNTS.admin.email);
 
-    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables", "/team", "/offers"]) {
+    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables", "/team", "/offers", "/platform"]) {
       await page.goto(`${CONSOLE_URL}${route}`);
       await expect(page.locator("main")).toBeVisible();
     }

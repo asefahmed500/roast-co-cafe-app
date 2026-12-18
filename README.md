@@ -11,12 +11,21 @@ One backend, two clients:
 
 The customer UI follows the 12-screen reference in `cafe-screens.html`.
 
-## One business, many outlets
+## Many businesses, many outlets
 
-Each café is an outlet of the same business. The console's outlet picker in the
-header scopes the whole session: menu availability ("86" an item at one outlet),
-offers (a promo can target a single outlet or all), orders, tables, kitchen and
-stats. Team accounts can be assigned to one outlet or to all of them.
+One deployment serves many café businesses. Each business (a tenant) owns its
+branches, menu, offers and team; orders and tables belong to a branch. Roles:
+
+- **Platform admin** (the SaaS operator) — oversees every business, creates
+  businesses and outlets, sees everything.
+- **Admin** (business owner) — manages their menu, offers, team and outlets.
+- **Staff** (waiter / barista) — works the kitchen, orders and counter at the
+  outlet they are assigned to (or all outlets).
+- **Customer** — orders from the app or a table QR at any outlet.
+
+The console's outlet picker in the header scopes the session: menu availability
+("86" an item at one outlet), offers (a promo can target a single outlet or
+all), orders, tables, kitchen and stats.
 
 ## How an order flows
 
@@ -54,8 +63,10 @@ your machine (see `.env.example`).
 | Who | Email | Password |
 | --- | --- | --- |
 | Customer | `maya@roastco.app` | `Password123!` |
-| Staff (kitchen / POS) | `staff@roastco.app` | `Password123!` |
-| Admin (menu management) | `admin@roastco.app` | `Password123!` |
+| Staff (Roast & Co.) | `staff@roastco.app` | `Password123!` |
+| Staff (Harbor Coffee) | `harbor@roastco.app` | `Password123!` |
+| Admin (Roast & Co.) | `admin@roastco.app` | `Password123!` |
+| Platform admin | `platform@roastco.app` | `Password123!` |
 
 The customer app's **Explore demo account** button signs into the customer
 account with a stocked cart.

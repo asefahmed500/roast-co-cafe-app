@@ -9,7 +9,8 @@ import {
 import { all, first, run, type D1Param, type MenuRow } from "../lib/db";
 import { toAdminMenuDTO } from "../lib/dto";
 import { errors, parseOrThrow } from "../lib/errors";
-import { jsonBody, requireAuth, requireRole, type AppEnv } from "../lib/request";
+import { jsonBody, requireAuth, requireRole, withTenant, type AppEnv, type AppContext } from "../lib/request";
+import { resolveTenant, assertCafeTenant } from "../lib/tenant";
 
 const TINT_BY_CATEGORY: Record<string, string> = {
   Hot: "#ECDCC2",
@@ -23,19 +24,34 @@ const slugify = (name: string): string =>
 
 const adminMenu = new Hono<AppEnv>();
 
-adminMenu.use("*", requireAuth, requireRole("admin"));
+adminMenu.use("*", requireAuth, requireRole("admin"), withTenant);
+
+/** Loads a menu item only if it belongs to the actor's business. */
+async function itemForActor(c: AppContext, id: string): Promise<MenuRow> {
+  const row = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
+  if (!row) throw errors.notFound("Menu item not found");
+  const scope = c.get("tenantId");
+  if (scope && row.tenant_id !== scope) throw errors.notFound("Menu item not found");
+  return row;
+}
 
 adminMenu.get("/", async (c) => {
   const cafeId = c.req.query("cafeId");
+  const scope = c.get("tenantId");
+  const params: D1Param[] = [];
+  let join = "";
+  if (cafeId) {
+    join = "LEFT JOIN menu_availability a ON a.item_id = m.id AND a.cafe_id = ?";
+    params.push(cafeId);
+  }
+  if (scope) params.push(scope);
   const rows = await all<MenuRow & { available?: number }>(
     c.env.DB,
-    cafeId
-      ? `SELECT m.*, COALESCE(a.available, 1) AS available
-           FROM menu_items m
-           LEFT JOIN menu_availability a ON a.item_id = m.id AND a.cafe_id = ?
-          ORDER BY m.sort_order, m.name`
-      : "SELECT * FROM menu_items ORDER BY sort_order, name",
-    cafeId ? [cafeId] : [],
+    `SELECT m.*, ${cafeId ? "COALESCE(a.available, 1)" : "1"} AS available
+       FROM menu_items m ${join}
+      ${scope ? "WHERE m.tenant_id = ?" : ""}
+      ORDER BY m.sort_order, m.name`,
+    params,
   );
   return c.json<{ items: AdminMenuItemDTO[] }>({ items: rows.map(toAdminMenuDTO) });
 });
@@ -44,10 +60,10 @@ adminMenu.get("/", async (c) => {
 adminMenu.patch("/:id/availability", async (c) => {
   const input = parseOrThrow(availabilitySchema, await jsonBody(c));
   const id = c.req.param("id");
-  const item = await first<{ id: string }>(c.env.DB, "SELECT id FROM menu_items WHERE id = ?", [id]);
-  if (!item) throw errors.notFound("Menu item not found");
+  await itemForActor(c, id);
   const cafe = await first<{ id: string }>(c.env.DB, "SELECT id FROM cafes WHERE id = ?", [input.cafeId]);
   if (!cafe) throw errors.badRequest("Unknown café", [{ path: "cafeId", message: "Unknown café" }]);
+  await assertCafeTenant(c.env.DB, c.get("tenantId"), input.cafeId);
 
   await run(
     c.env.DB,
@@ -68,6 +84,7 @@ adminMenu.patch("/:id/availability", async (c) => {
 
 adminMenu.post("/", async (c) => {
   const input = parseOrThrow(menuItemSchema, await jsonBody(c));
+  const tenantId = await resolveTenant(c.env.DB, c.get("tenantId"), input.cafeId);
   const id = slugify(input.name);
   if (!id) throw errors.badRequest("Enter an item name", [{ path: "name", message: "Invalid name" }]);
 
@@ -87,8 +104,8 @@ adminMenu.post("/", async (c) => {
   await run(
     c.env.DB,
     `INSERT INTO menu_items
-       (id, name, description, price, illustration, category, rating, reviews, minutes, tint, active, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, name, description, price, illustration, category, rating, reviews, minutes, tint, active, sort_order, tenant_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.name,
@@ -102,6 +119,7 @@ adminMenu.post("/", async (c) => {
       TINT_BY_CATEGORY[input.category] ?? "#ECDCC2",
       input.active === false ? 0 : 1,
       input.sortOrder ?? max?.next ?? 1,
+      tenantId,
     ],
   );
   const row = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
@@ -111,8 +129,7 @@ adminMenu.post("/", async (c) => {
 adminMenu.put("/:id", async (c) => {
   const input = parseOrThrow(menuItemUpdateSchema, await jsonBody(c));
   const id = c.req.param("id");
-  const existing = await first<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE id = ?", [id]);
-  if (!existing) throw errors.notFound("Menu item not found");
+  const existing = await itemForActor(c, id);
 
   const sets: string[] = [];
   const params: D1Param[] = [];
@@ -143,8 +160,7 @@ adminMenu.put("/:id", async (c) => {
 
 adminMenu.delete("/:id", async (c) => {
   const id = c.req.param("id");
-  const existing = await first<{ id: string }>(c.env.DB, "SELECT id FROM menu_items WHERE id = ?", [id]);
-  if (!existing) throw errors.notFound("Menu item not found");
+  await itemForActor(c, id);
   // Soft delete: past orders keep their snapshot and the id stays reserved.
   await run(c.env.DB, "UPDATE menu_items SET active = 0 WHERE id = ?", [id]);
   return c.json({ ok: true });
