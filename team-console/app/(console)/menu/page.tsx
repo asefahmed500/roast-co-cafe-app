@@ -37,6 +37,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useCafe } from "@/lib/cafe";
 import { taka } from "@/lib/format";
 import type { AdminMenuItemDTO } from "@/lib/types";
 
@@ -55,6 +56,8 @@ const EMPTY_FORM: FormState = { name: "", description: "", price: "", category: 
 
 export default function MenuPage() {
   const { user } = useAuth();
+  const { selectedCafe } = useCafe();
+  const cafeId = selectedCafe?.id;
   const isAdmin = user?.role === "admin";
   const [items, setItems] = useState<AdminMenuItemDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,20 +73,20 @@ export default function MenuPage() {
   const load = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const result = await api.adminMenu();
+      const result = await api.adminMenu(cafeId);
       setItems(result.items);
       setError(null);
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : "Could not load the menu.");
       setItems([]);
     }
-  }, [isAdmin]);
+  }, [isAdmin, cafeId]);
 
   useEffect(() => {
     if (!isAdmin) return;
     let cancelled = false;
     api
-      .adminMenu()
+      .adminMenu(cafeId)
       .then((result) => {
         if (cancelled) return;
         setItems(result.items);
@@ -97,7 +100,7 @@ export default function MenuPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAdmin, tick]);
+  }, [isAdmin, tick, cafeId]);
 
   const visible = useMemo(() => {
     if (!items) return null;
@@ -185,6 +188,24 @@ export default function MenuPage() {
     }
   };
 
+  /** "86": available at the selected outlet only, or everywhere when none is picked. */
+  const setAvailable = async (item: AdminMenuItemDTO, available: boolean) => {
+    if (!cafeId) {
+      toast.error("Pick a café in the header to change its availability.");
+      return;
+    }
+    setBusyId(item.id);
+    try {
+      await api.setAvailability(item.id, cafeId, available);
+      toast.success(`${item.name} ${available ? "is back" : "is 86'd"} at ${selectedCafe?.name ?? "this outlet"}`);
+      await load();
+    } catch (caught) {
+      toast.error(caught instanceof ApiError ? caught.message : "Could not update availability.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (!isAdmin) {
     return (
       <Alert>
@@ -245,6 +266,7 @@ export default function MenuPage() {
                   <TableHead>Category</TableHead>
                   <TableHead className="text-right">Price</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>At {selectedCafe?.name ?? "every outlet"}</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -259,6 +281,14 @@ export default function MenuPage() {
                     <TableCell className="text-right">{taka(item.price)}</TableCell>
                     <TableCell>
                       {item.active ? <Badge>Live</Badge> : <Badge variant="outline">Archived</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <Switch
+                        aria-label={`${item.name} available at ${selectedCafe?.name ?? "this outlet"}`}
+                        checked={item.available}
+                        disabled={busyId === item.id || !cafeId}
+                        onCheckedChange={(checked) => void setAvailable(item, checked)}
+                      />
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
@@ -285,7 +315,7 @@ export default function MenuPage() {
                 ))}
                 {visible.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                       Nothing matches that search.
                     </TableCell>
                   </TableRow>

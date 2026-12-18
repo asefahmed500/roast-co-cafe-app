@@ -8,9 +8,9 @@ const TOKEN_KEY = "roastco.token";
 type AuthContextValue = {
   user: UserDTO | null;
   ready: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
-  signInDemo: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<UserDTO>;
+  signUp: (name: string, email: string, password: string) => Promise<UserDTO>;
+  signInDemo: () => Promise<UserDTO>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -47,10 +47,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const accept = useCallback(async (result: { token: string; user: UserDTO }) => {
+  const accept = useCallback(async (result: { token: string; user: UserDTO }): Promise<UserDTO> => {
     setAuthToken(result.token);
     await setStored(TOKEN_KEY, result.token);
     setUser(result.user);
+    return result.user;
   }, []);
 
   const signIn = useCallback(

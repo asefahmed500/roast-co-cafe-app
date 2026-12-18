@@ -10,8 +10,8 @@ import { Illustration } from "@/components/illustrations";
 import { Chip, CircleButton, Screen, SectionTitle } from "@/components/kit";
 import { ProductCard } from "@/components/product";
 import { useAuth } from "@/context/auth";
-import { useCafe } from "@/context/cafe";
 import { useCatalog } from "@/context/catalog";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { useTable } from "@/context/table";
 import { CATEGORIES } from "@/data/menu";
 import { greeting } from "@/lib/format";
@@ -20,7 +20,7 @@ import { brand } from "@/theme";
 export default function HomeRoute() {
   const { user } = useAuth();
   const { menu, offline } = useCatalog();
-  const { selectedCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
   const { table } = useTable();
   const [category, setCategory] = useState<string>("All");
 

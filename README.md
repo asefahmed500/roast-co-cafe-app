@@ -11,6 +11,13 @@ One backend, two clients:
 
 The customer UI follows the 12-screen reference in `cafe-screens.html`.
 
+## One business, many outlets
+
+Each café is an outlet of the same business. The console's outlet picker in the
+header scopes the whole session: menu availability ("86" an item at one outlet),
+offers (a promo can target a single outlet or all), orders, tables, kitchen and
+stats. Team accounts can be assigned to one outlet or to all of them.
+
 ## How an order flows
 
 1. A customer scans the table QR (`/scan?t=<token>`) or opens the app and

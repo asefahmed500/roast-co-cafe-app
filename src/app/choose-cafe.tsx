@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { ScrollView } from "@/components/ui/scroll-view";
 import { Pressable } from "@/components/ui/pressable";
 import { Box } from "@/components/ui/box";
@@ -9,18 +9,22 @@ import { Icon } from "@/components/icons";
 import { PrimaryButton, Screen, TopBar } from "@/components/kit";
 import { useCatalog } from "@/context/catalog";
 import { useCafe } from "@/context/cafe";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { brand } from "@/theme";
 
 export default function ChooseCafeRoute() {
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const { cafes, loading, offline } = useCatalog();
-  const { selectedCafe, selectCafe } = useCafe();
+  const { selectCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
   const [picked, setPicked] = useState<string | null>(selectedCafe?.id ?? null);
 
   const confirm = () => {
     const id = picked ?? cafes[0]?.id;
     if (!id) return;
     selectCafe(id);
-    router.replace("/(app)/home");
+    if (next) router.dismissTo(next);
+    else router.replace("/(app)/home");
   };
 
   return (

@@ -74,10 +74,13 @@ async function request<T>(path: string, options: Options = {}): Promise<T> {
 }
 
 export const api = {
-  menu: () => request<{ items: MenuItemDTO[] }>("/api/menu"),
+  menu: (cafeId?: string) =>
+    request<{ items: MenuItemDTO[] }>(`/api/menu${cafeId ? `?cafeId=${encodeURIComponent(cafeId)}` : ""}`),
   cafes: () => request<{ cafes: CafeDTO[] }>("/api/cafes"),
-  promo: (code: string) =>
-    request<{ promo: PromoDTO }>(`/api/promos/${encodeURIComponent(code.toUpperCase())}`),
+  promo: (code: string, cafeId?: string) =>
+    request<{ promo: PromoDTO }>(
+      `/api/promos/${encodeURIComponent(code.toUpperCase())}${cafeId ? `?cafeId=${encodeURIComponent(cafeId)}` : ""}`,
+    ),
   table: (qrToken: string) => request<{ table: ScannedTableDTO }>(`/api/tables/${encodeURIComponent(qrToken)}`),
 
   register: (input: { name: string; email: string; password: string }) =>

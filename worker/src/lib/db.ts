@@ -13,6 +13,7 @@ export type UserRow = {
   coffee_stamps: number;
   created_at: string;
   active: number;
+  cafe_id?: string | null;
 };
 
 export type MenuRow = {

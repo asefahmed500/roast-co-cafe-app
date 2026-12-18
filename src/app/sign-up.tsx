@@ -8,12 +8,13 @@ import { Text } from "@/components/ui/text";
 import { Field, PrimaryButton, Screen, TopBar } from "@/components/kit";
 import { useAuth } from "@/context/auth";
 import { useCafe } from "@/context/cafe";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { useTable } from "@/context/table";
 import { errorMessage, fieldIssues } from "@/lib/api";
 
 export default function SignUpRoute() {
   const { signUp } = useAuth();
-  const { selectedCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
   const { table } = useTable();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

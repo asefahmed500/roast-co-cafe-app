@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { KeyboardAvoidingView } from "@/components/ui/keyboard-avoiding-view";
 import { Pressable } from "@/components/ui/pressable";
 import { Box } from "@/components/ui/box";
@@ -9,13 +9,16 @@ import { Field, PrimaryButton, Screen } from "@/components/kit";
 import { Illustration } from "@/components/illustrations";
 import { useAuth } from "@/context/auth";
 import { useCafe } from "@/context/cafe";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { useCart } from "@/context/cart";
 import { useTable } from "@/context/table";
 import { errorMessage, fieldIssues } from "@/lib/api";
+import type { UserDTO } from "../../shared/types";
 
 export default function SignInRoute() {
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const { signIn, signInDemo } = useAuth();
-  const { selectedCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
   const { pull } = useCart();
   const { table } = useTable();
   const [email, setEmail] = useState("");
@@ -24,10 +27,11 @@ export default function SignInRoute() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"form" | "demo" | null>(null);
 
-  const finish = async () => {
-    await pull();
-    // A scanned table means the customer is already seated: continue to the menu.
-    if (table) router.replace("/(app)/menu");
+  const finish = async (signedIn: UserDTO) => {
+    await pull(signedIn);
+    // Return where the customer was headed (e.g. back to checkout).
+    if (next) router.dismissTo(next);
+    else if (table) router.replace("/(app)/menu");
     else router.replace(selectedCafe ? "/(app)/home" : "/choose-cafe");
   };
 
@@ -36,8 +40,8 @@ export default function SignInRoute() {
     setError(null);
     setIssues({});
     try {
-      await signIn(email.trim(), password);
-      await finish();
+      const signedIn = await signIn(email.trim(), password);
+      await finish(signedIn);
     } catch (caught) {
       setIssues(fieldIssues(caught));
       setError(errorMessage(caught));
@@ -50,8 +54,8 @@ export default function SignInRoute() {
     setBusy("demo");
     setError(null);
     try {
-      await signInDemo();
-      await finish();
+      const signedIn = await signInDemo();
+      await finish(signedIn);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {

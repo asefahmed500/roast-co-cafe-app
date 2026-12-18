@@ -1,7 +1,11 @@
 /** Admin-only menu management: full CRUD over menu_items. */
 import { Hono } from "hono";
 import type { AdminMenuItemDTO } from "../../../shared/types";
-import { menuItemSchema, menuItemUpdateSchema } from "../../../shared/validation";
+import {
+  availabilitySchema,
+  menuItemSchema,
+  menuItemUpdateSchema,
+} from "../../../shared/validation";
 import { all, first, run, type D1Param, type MenuRow } from "../lib/db";
 import { toAdminMenuDTO } from "../lib/dto";
 import { errors, parseOrThrow } from "../lib/errors";
@@ -22,8 +26,44 @@ const adminMenu = new Hono<AppEnv>();
 adminMenu.use("*", requireAuth, requireRole("admin"));
 
 adminMenu.get("/", async (c) => {
-  const rows = await all<MenuRow>(c.env.DB, "SELECT * FROM menu_items ORDER BY sort_order, name");
+  const cafeId = c.req.query("cafeId");
+  const rows = await all<MenuRow & { available?: number }>(
+    c.env.DB,
+    cafeId
+      ? `SELECT m.*, COALESCE(a.available, 1) AS available
+           FROM menu_items m
+           LEFT JOIN menu_availability a ON a.item_id = m.id AND a.cafe_id = ?
+          ORDER BY m.sort_order, m.name`
+      : "SELECT * FROM menu_items ORDER BY sort_order, name",
+    cafeId ? [cafeId] : [],
+  );
   return c.json<{ items: AdminMenuItemDTO[] }>({ items: rows.map(toAdminMenuDTO) });
+});
+
+/** Mark an item available/unavailable at one outlet ("86 it"). */
+adminMenu.patch("/:id/availability", async (c) => {
+  const input = parseOrThrow(availabilitySchema, await jsonBody(c));
+  const id = c.req.param("id");
+  const item = await first<{ id: string }>(c.env.DB, "SELECT id FROM menu_items WHERE id = ?", [id]);
+  if (!item) throw errors.notFound("Menu item not found");
+  const cafe = await first<{ id: string }>(c.env.DB, "SELECT id FROM cafes WHERE id = ?", [input.cafeId]);
+  if (!cafe) throw errors.badRequest("Unknown café", [{ path: "cafeId", message: "Unknown café" }]);
+
+  await run(
+    c.env.DB,
+    `INSERT INTO menu_availability (cafe_id, item_id, available) VALUES (?, ?, ?)
+     ON CONFLICT(cafe_id, item_id) DO UPDATE SET available = excluded.available`,
+    [input.cafeId, id, input.available ? 1 : 0],
+  );
+  const row = await first<MenuRow & { available?: number }>(
+    c.env.DB,
+    `SELECT m.*, COALESCE(a.available, 1) AS available
+       FROM menu_items m
+       LEFT JOIN menu_availability a ON a.item_id = m.id AND a.cafe_id = ?
+      WHERE m.id = ?`,
+    [input.cafeId, id],
+  );
+  return c.json<{ item: AdminMenuItemDTO }>({ item: toAdminMenuDTO(row!) });
 });
 
 adminMenu.post("/", async (c) => {

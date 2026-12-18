@@ -119,6 +119,34 @@ test.describe("customer app", () => {
     expect(errors.filter((entry) => !entry.includes("/api/promos/NOPE10"))).toEqual([]);
   });
 
+  test("a guest bag survives sign-in and returns to checkout", async ({ page }) => {
+    await isolateRateLimit(page);
+    await page.goto(`${APP_URL}/menu`);
+    await page.getByPlaceholder("Search the menu…").fill("matcha");
+    await page.getByText("Matcha Latte").first().click();
+    await page.getByText("Add to bag", { exact: false }).click();
+    await expect(page.getByText(/Your bag/).last()).toBeVisible();
+
+    await page.getByText(/Checkout ·/).last().click();
+    await page.getByText("Place order", { exact: false }).click();
+
+    // Signed out → sign in, then straight back to checkout.
+    await expect(page.getByText("Welcome back", { exact: false })).toBeVisible();
+    await page.getByText("Explore demo account").click();
+    await expect(page.getByText("Payment", { exact: true })).toBeVisible();
+
+    // No café yet → the picker opens and returns to checkout afterwards.
+    await page.getByText("Place order", { exact: false }).click();
+    await expect(page.getByText("Pick your café")).toBeVisible();
+    await page.getByText("Gulshan 2").first().click();
+    await page.getByText("Confirm café").click();
+    await expect(page.getByText("Payment", { exact: true })).toBeVisible();
+
+    // The guest's item was merged into the account's bag, not dropped.
+    await page.getByLabel("Go back").last().click();
+    await expect(page.getByText("Matcha Latte").filter({ visible: true }).first()).toBeVisible();
+  });
+
   test("an invalid QR token shows a recoverable error", async ({ page }) => {
     await isolateRateLimit(page);
     await page.goto(`${APP_URL}/scan?t=not-a-real-table`);

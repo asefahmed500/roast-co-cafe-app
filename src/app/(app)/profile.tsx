@@ -9,12 +9,17 @@ import { Icon, type IconName } from "@/components/icons";
 import { CircleButton, PrimaryButton, Screen } from "@/components/kit";
 import { useAuth } from "@/context/auth";
 import { useCafe } from "@/context/cafe";
+import { useCart } from "@/context/cart";
+import { useTable } from "@/context/table";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { pointsToNextTier, STAMPS_PER_REWARD, TIERS } from "../../../shared/loyalty";
 import { brand } from "@/theme";
 
 export default function ProfileRoute() {
   const { user, signOut } = useAuth();
-  const { selectedCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
+  const { clear } = useCart();
+  const { setTable } = useTable();
 
   if (!user) {
     return (
@@ -116,6 +121,9 @@ export default function ProfileRoute() {
           label="Sign out"
           variant="outline"
           onPress={() => {
+            // Nothing of this account's session stays on the device.
+            clear();
+            setTable(null);
             void signOut().then(() => router.replace("/sign-in"));
           }}
         />

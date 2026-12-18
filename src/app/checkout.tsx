@@ -20,6 +20,7 @@ import { useAuth } from "@/context/auth";
 import { useCafe } from "@/context/cafe";
 import { useCart } from "@/context/cart";
 import { useTable } from "@/context/table";
+import { useSelectedCafe } from "@/hooks/use-selected-cafe";
 import { api, errorMessage } from "@/lib/api";
 import { taka } from "@/lib/format";
 import { maxRedeemable, pointsToTaka, REDEEM_STEP } from "../../shared/loyalty";
@@ -37,7 +38,7 @@ const PAYMENTS: Array<{ value: PaymentMethod; label: string }> = [
 
 export default function CheckoutRoute() {
   const { user, refreshUser } = useAuth();
-  const { selectedCafe } = useCafe();
+  const selectedCafe = useSelectedCafe();
   const { table } = useTable();
   const { lines, promo, total, clear } = useCart();
   const [mode, setMode] = useState<"pickup" | "dine">(table ? "dine" : "pickup");
@@ -65,11 +66,11 @@ export default function CheckoutRoute() {
 
   const place = async () => {
     if (!user) {
-      router.push("/sign-in");
+      router.push("/sign-in?next=/checkout");
       return;
     }
     if (!selectedCafe) {
-      router.push("/choose-cafe");
+      router.push("/choose-cafe?next=/checkout");
       return;
     }
     setBusy(true);

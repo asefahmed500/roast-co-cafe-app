@@ -117,6 +117,8 @@ export type ScannedTableDTO = {
 export type AdminMenuItemDTO = MenuItemDTO & {
   active: boolean;
   sortOrder: number;
+  /** Available at the branch the admin is looking at. */
+  available: boolean;
 };
 
 export type AdminStatsDTO = {
@@ -169,7 +171,7 @@ export type StaffOrderInput = CreateOrderInput & {
   customerEmail?: string;
 };
 
-export type PromoDTO = { code: string; percent: number };
+export type PromoDTO = { code: string; percent: number; cafeId?: string | null; active?: boolean };
 
 /** Team member row for the admin's staff management page. */
 export type StaffMemberDTO = {
@@ -179,6 +181,9 @@ export type StaffMemberDTO = {
   role: Role;
   active: boolean;
   createdAt: string;
+  /** The outlet they work at, or null for every outlet. */
+  cafeId: string | null;
+  cafeName: string | null;
 };
 
 export type ApiErrorBody = {

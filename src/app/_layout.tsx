@@ -36,8 +36,8 @@ export default function RootLayout() {
   return (
     <GluestackUIProvider mode="light">
       <AuthProvider>
-        <CatalogProvider>
-          <CafeProvider>
+        <CafeProvider>
+          <CatalogProvider>
             <CartProvider>
               <TableProvider>
                 <FavoritesProvider>
@@ -51,8 +51,8 @@ export default function RootLayout() {
                 </FavoritesProvider>
               </TableProvider>
             </CartProvider>
-          </CafeProvider>
-        </CatalogProvider>
+          </CatalogProvider>
+        </CafeProvider>
       </AuthProvider>
     </GluestackUIProvider>
   );

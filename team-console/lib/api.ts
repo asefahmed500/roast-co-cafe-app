@@ -106,7 +106,27 @@ export const api = {
   scannedTable: (qrToken: string) =>
     request<{ table: ScannedTableDTO }>(`/api/tables/${encodeURIComponent(qrToken)}`),
 
-  adminMenu: () => request<{ items: AdminMenuItemDTO[] }>("/api/admin/menu"),
+  adminMenu: (cafeId?: string) =>
+    request<{ items: AdminMenuItemDTO[] }>(
+      `/api/admin/menu${cafeId ? `?cafeId=${encodeURIComponent(cafeId)}` : ""}`,
+    ),
+
+  setAvailability: (id: string, cafeId: string, available: boolean) =>
+    request<{ item: AdminMenuItemDTO }>(
+      `/api/admin/menu/${encodeURIComponent(id)}/availability`,
+      { method: "PATCH", body: { cafeId, available } },
+    ),
+
+  promos: () => request<{ promos: PromoDTO[] }>("/api/admin/promos"),
+
+  createPromo: (input: { code: string; percent: number; cafeId?: string | null }) =>
+    request<{ promo: PromoDTO }>("/api/admin/promos", { method: "POST", body: input }),
+
+  updatePromo: (code: string, input: { percent?: number; cafeId?: string | null; active?: boolean }) =>
+    request<{ promo: PromoDTO }>(`/api/admin/promos/${encodeURIComponent(code)}`, {
+      method: "PATCH",
+      body: input,
+    }),
 
   createMenuItem: (input: Record<string, unknown>) =>
     request<{ item: AdminMenuItemDTO }>("/api/admin/menu", { method: "POST", body: input }),
@@ -143,8 +163,13 @@ export const api = {
 
   team: () => request<{ members: StaffMemberDTO[] }>("/api/admin/team"),
 
-  createTeamMember: (input: { name: string; email: string; password: string; role: string }) =>
-    request<{ member: StaffMemberDTO }>("/api/admin/team", { method: "POST", body: input }),
+  createTeamMember: (input: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    cafeId?: string | null;
+  }) => request<{ member: StaffMemberDTO }>("/api/admin/team", { method: "POST", body: input }),
 
   updateTeamMember: (id: string, input: { active: boolean }) =>
     request<{ member: StaffMemberDTO }>(`/api/admin/team/${encodeURIComponent(id)}`, {

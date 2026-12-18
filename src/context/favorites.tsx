@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getJson, setJson } from "@/lib/storage";
+import { useAuth } from "./auth";
 
 const FAVORITES_KEY = "roastco.favorites";
 
@@ -12,25 +13,31 @@ type FavoritesContextValue = {
 const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  // Favourites belong to the signed-in account, never to the device.
+  const storageKey = `${FAVORITES_KEY}.${user?.id ?? "guest"}`;
   const [favorites, setFavorites] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    void getJson<string[]>(FAVORITES_KEY).then((stored) => {
-      if (!cancelled && stored) setFavorites(stored);
+    void getJson<string[]>(storageKey).then((stored) => {
+      if (!cancelled) setFavorites(stored ?? []);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [storageKey]);
 
-  const toggle = useCallback((id: string) => {
-    setFavorites((current) => {
-      const next = current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id];
-      void setJson(FAVORITES_KEY, next);
-      return next;
-    });
-  }, []);
+  const toggle = useCallback(
+    (id: string) => {
+      setFavorites((current) => {
+        const next = current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id];
+        void setJson(storageKey, next);
+        return next;
+      });
+    },
+    [storageKey],
+  );
 
   const value = useMemo<FavoritesContextValue>(
     () => ({ favorites, isFavorite: (id) => favorites.includes(id), toggle }),

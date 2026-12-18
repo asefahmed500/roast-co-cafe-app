@@ -34,7 +34,34 @@ test.describe("admin console", () => {
     await row.getByRole("button", { name: `Restore ${name}` }).click();
     await expect(row.getByText("Live")).toBeVisible();
 
+    // Per-outlet availability ("86") toggles independently of the archive flag.
+    const availability = row.getByRole("switch");
+    await availability.click();
+    await expect(availability).toHaveAttribute("aria-checked", "false");
+    await availability.click();
+    await expect(availability).toHaveAttribute("aria-checked", "true");
+
     expect(errors).toEqual([]);
+  });
+
+  test("admin creates and pauses an offer", async ({ page }) => {
+    await isolateRateLimit(page);
+    await signInConsole(page, ACCOUNTS.admin.email);
+    await page.getByRole("link", { name: "Offers" }).first().click();
+    await expect(page.getByRole("heading", { name: "Offers" })).toBeVisible();
+
+    const code = `QA${Date.now().toString().slice(-6)}`;
+    await page.getByRole("button", { name: "New offer" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#promo-code").fill(code);
+    await dialog.locator("#promo-percent").fill("20");
+    await dialog.getByRole("button", { name: "Create offer" }).click();
+
+    const row = page.getByRole("row").filter({ hasText: code });
+    await expect(row).toBeVisible();
+    await expect(row.getByText("20%")).toBeVisible();
+    await row.getByRole("button", { name: "Pause" }).click();
+    await expect(row.getByText("Paused")).toBeVisible();
   });
 
   test("admin manages the team: add a member and deactivate them", async ({ page }) => {
@@ -62,7 +89,7 @@ test.describe("admin console", () => {
     const errors = watchForErrors(page);
     await signInConsole(page, ACCOUNTS.admin.email);
 
-    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables", "/team"]) {
+    for (const route of ["/dashboard", "/kitchen", "/orders", "/pos", "/menu", "/tables", "/team", "/offers"]) {
       await page.goto(`${CONSOLE_URL}${route}`);
       await expect(page.locator("main")).toBeVisible();
     }

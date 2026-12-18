@@ -400,6 +400,75 @@ describe("team API", () => {
     expect(blocked.status()).toBe(403);
   });
 
+  it("scopes menu availability and promos to an outlet", async () => {
+    const client = apiClient();
+    const admin = await loginApi(client, ACCOUNTS.admin);
+
+    // "86" the caramel latte at Banani only.
+    const toggled = await client.patch(
+      "/api/admin/menu/caramel-latte/availability",
+      { cafeId: "banani", available: false },
+      { headers: auth(admin) },
+    );
+    expect(toggled.status()).toBe(200);
+    const banani = await client.get("/api/menu?cafeId=banani");
+    const bananiItems = ((await banani.json()) as { items: Array<{ id: string }> }).items;
+    expect(bananiItems.some((entry) => entry.id === "caramel-latte")).toBe(false);
+    const gulshan = await client.get("/api/menu?cafeId=gulshan-2");
+    const gulshanItems = ((await gulshan.json()) as { items: Array<{ id: string }> }).items;
+    expect(gulshanItems.some((entry) => entry.id === "caramel-latte")).toBe(true);
+    await client.patch(
+      "/api/admin/menu/caramel-latte/availability",
+      { cafeId: "banani", available: true },
+      { headers: auth(admin) },
+    );
+
+    // A branch-only offer validates only at that branch.
+    const code = `BR${Date.now().toString().slice(-6)}`;
+    const created = await client.post(
+      "/api/admin/promos",
+      { code, percent: 15, cafeId: "banani" },
+      { headers: auth(admin) },
+    );
+    expect(created.status()).toBe(201);
+    expect((await client.get(`/api/promos/${code}?cafeId=banani`)).status()).toBe(200);
+    expect((await client.get(`/api/promos/${code}?cafeId=gulshan-2`)).status()).toBe(404);
+
+    const token = await registerCustomer(client);
+    const order = (cafeId: string) => ({
+      cafeId,
+      mode: "pickup",
+      payment: "cash",
+      timeSlot: "ASAP",
+      promoCode: code,
+      items: [{ id: "espresso", qty: 1, note: "" }],
+    });
+    const wrongBranch = await client.post("/api/orders", order("gulshan-2"), { headers: auth(token) });
+    expect(wrongBranch.status()).toBe(400);
+    const rightBranch = await client.post("/api/orders", order("banani"), { headers: auth(token) });
+    expect(rightBranch.status()).toBe(201);
+
+    const archived = await client.patch(`/api/admin/promos/${code}`, { active: false }, {
+      headers: auth(admin),
+    });
+    expect(archived.status()).toBe(200);
+  });
+
+  it("assigns team members to an outlet", async () => {
+    const client = apiClient();
+    const admin = await loginApi(client, ACCOUNTS.admin);
+    const email = `branch${Date.now()}@roastco.app`;
+    const created = await client.post(
+      "/api/admin/team",
+      { name: "Branch Staff", email, password: "Password123!", role: "staff", cafeId: "banani" },
+      { headers: auth(admin) },
+    );
+    expect(created.status()).toBe(201);
+    const member = ((await created.json()) as { member: { cafeId: string; cafeName: string } }).member;
+    expect(member.cafeId).toBe("banani");
+    expect(member.cafeName).toBe("Banani");
+  });
+
   it("opens a demo session with a stocked cart", async () => {
     const demo = await api<{ token: string; user: { email: string } }>("/api/auth/demo", { method: "POST" });
     expect(demo.status).toBe(200);

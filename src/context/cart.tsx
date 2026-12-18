@@ -1,16 +1,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { CartLineInput } from "../../shared/types";
+import type { CartLineInput, UserDTO } from "../../shared/types";
 import { unitPriceFor } from "../../shared/pricing";
 import { api } from "@/lib/api";
 import { getJson, setJson } from "@/lib/storage";
 import { useAuth } from "./auth";
+import { useCafe } from "./cafe";
 import { useCatalog } from "./catalog";
 
 const CART_KEY = "roastco.cart";
 
 export type CartLine = CartLineInput & { key: string };
 
-type StoredCart = { lines: CartLine[]; promo: { code: string; percent: number } | null };
+type StoredCart = {
+  lines: CartLine[];
+  promo: { code: string; percent: number } | null;
+  ownerId?: string | null;
+};
 
 type CartContextValue = {
   lines: CartLine[];
@@ -23,9 +28,9 @@ type CartContextValue = {
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
   clear: () => void;
-  applyPromo: (code: string) => Promise<void>;
+  applyPromo: (code: string, cafeId?: string) => Promise<void>;
   removePromo: () => void;
-  pull: () => Promise<void>;
+  pull: (owner?: UserDTO | null) => Promise<void>;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -37,9 +42,11 @@ function lineKey(line: CartLineInput): string {
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const { selectedCafeId } = useCafe();
   const { item } = useCatalog();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [promo, setPromo] = useState<{ code: string; percent: number } | null>(null);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   // Restore the local cart once, so a refresh does not lose the bag.
@@ -49,6 +56,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       if (stored?.lines) setLines(stored.lines.map((line) => ({ ...line, key: line.key ?? lineKey(line) })));
       if (stored?.promo) setPromo(stored.promo);
+      setOwnerId(stored?.ownerId ?? null);
       setLoaded(true);
     });
     return () => {
@@ -58,8 +66,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loaded) return;
-    void setJson(CART_KEY, { lines, promo } satisfies StoredCart);
-  }, [lines, promo, loaded]);
+    void setJson(CART_KEY, { lines, promo, ownerId } satisfies StoredCart);
+  }, [lines, promo, ownerId, loaded]);
 
   // Push changes to the server for signed-in customers (debounced).
   useEffect(() => {
@@ -107,27 +115,43 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setPromo(null);
   }, []);
 
-  const applyPromo = useCallback(async (code: string) => {
-    const result = await api.promo(code.trim());
+  const applyPromo = useCallback(async (code: string, cafeId?: string) => {
+    const result = await api.promo(code.trim(), cafeId);
     setPromo({ code: result.promo.code, percent: result.promo.percent });
   }, []);
 
   const removePromo = useCallback(() => setPromo(null), []);
 
-  /** Load the server-side cart after signing in (e.g. the demo account). */
-  const pull = useCallback(async () => {
-    try {
-      const server = await api.cart();
-      if (server.lines.length === 0) return;
-      setLines(server.lines.map((line) => ({ ...line, key: lineKey(line) })));
-      if (server.promoCode) {
-        const result = await api.promo(server.promoCode).catch(() => null);
-        setPromo(result ? { code: result.promo.code, percent: result.promo.percent } : null);
+  /** Load the server-side cart after signing in (e.g. the demo account).
+   *  A guest's bag is merged into the account instead of being thrown away.
+   *  Pass the freshly signed-in user: state has not re-rendered yet. */
+  const pull = useCallback(
+    async (owner?: UserDTO | null) => {
+      const current = owner ?? user;
+      if (!current) return;
+      try {
+        const server = await api.cart();
+        const serverLines = server.lines.map((line) => ({ ...line, key: lineKey(line) }));
+        setLines((local) => {
+          if (ownerId !== null) return serverLines;
+          const merged = new Map<string, CartLine>();
+          for (const line of [...serverLines, ...local]) {
+            const existing = merged.get(line.key);
+            merged.set(line.key, existing ? { ...line, qty: Math.min(99, existing.qty + line.qty) } : line);
+          }
+          return [...merged.values()].slice(0, 50);
+        });
+        if (server.promoCode) {
+          const result = await api.promo(server.promoCode, selectedCafeId ?? undefined).catch(() => null);
+          setPromo(result ? { code: result.promo.code, percent: result.promo.percent } : null);
+        }
+        setOwnerId(current.id);
+      } catch {
+        // Offline or signed out: the local cart stays.
       }
-    } catch {
-      // Offline or signed out: the local cart stays.
-    }
-  }, []);
+    },
+    [user, ownerId, selectedCafeId],
+  );
 
   const { subtotal, discount, total, count } = useMemo(() => {
     const sub = lines.reduce((sum, line) => {

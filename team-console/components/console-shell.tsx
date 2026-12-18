@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   MonitorSmartphone,
+  Percent,
   ReceiptText,
   Users,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const NAV = [
   { href: "/pos", label: "Counter POS", icon: MonitorSmartphone },
   { href: "/menu", label: "Menu", icon: Coffee, adminOnly: true },
   { href: "/tables", label: "Tables & QR", icon: Armchair },
+  { href: "/offers", label: "Offers", icon: Percent, adminOnly: true },
   { href: "/team", label: "Team", icon: Users, adminOnly: true },
 ];
 

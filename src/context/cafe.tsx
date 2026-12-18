@@ -1,12 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { CafeDTO } from "../../shared/types";
-import { useCatalog } from "./catalog";
 import { getStored, setStored } from "@/lib/storage";
 
 const CAFE_KEY = "roastco.cafe";
 
 type CafeContextValue = {
-  selectedCafe: CafeDTO | null;
+  /** The outlet the customer picked, resolved against the catalog elsewhere. */
+  selectedCafeId: string | null;
   selectCafe: (id: string) => void;
   clearCafe: () => void;
 };
@@ -14,8 +13,7 @@ type CafeContextValue = {
 const CafeContext = createContext<CafeContextValue | null>(null);
 
 export function CafeProvider({ children }: { children: React.ReactNode }) {
-  const { cafes, cafe } = useCatalog();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedCafeId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,14 +35,9 @@ export function CafeProvider({ children }: { children: React.ReactNode }) {
     void setStored(CAFE_KEY, "");
   }, []);
 
-  const selectedCafe = useMemo(() => {
-    if (!selectedId) return null;
-    return cafe(selectedId) ?? cafes[0] ?? null;
-  }, [selectedId, cafe, cafes]);
-
   const value = useMemo<CafeContextValue>(
-    () => ({ selectedCafe, selectCafe, clearCafe }),
-    [selectedCafe, selectCafe, clearCafe],
+    () => ({ selectedCafeId, selectCafe, clearCafe }),
+    [selectedCafeId, selectCafe, clearCafe],
   );
 
   return <CafeContext.Provider value={value}>{children}</CafeContext.Provider>;

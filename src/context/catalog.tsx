@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { CafeDTO, MenuItemDTO } from "../../shared/types";
 import { api } from "@/lib/api";
 import { FALLBACK_CAFES, FALLBACK_MENU } from "@/data/menu";
+import { useCafe } from "./cafe";
 
 type CatalogContextValue = {
   menu: MenuItemDTO[];
@@ -16,6 +17,7 @@ type CatalogContextValue = {
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
+  const { selectedCafeId } = useCafe();
   const [menu, setMenu] = useState<MenuItemDTO[]>(FALLBACK_MENU);
   const [cafes, setCafes] = useState<CafeDTO[]>(FALLBACK_CAFES);
   const [loading, setLoading] = useState(true);
@@ -23,7 +25,11 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [menuResult, cafeResult] = await Promise.all([api.menu(), api.cafes()]);
+      // The menu is per outlet: each branch can 86 its own items.
+      const [menuResult, cafeResult] = await Promise.all([
+        api.menu(selectedCafeId ?? undefined),
+        api.cafes(),
+      ]);
       setMenu(menuResult.items);
       setCafes(cafeResult.cafes);
       setOffline(false);
@@ -33,7 +39,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedCafeId]);
 
   useEffect(() => {
     void refresh();

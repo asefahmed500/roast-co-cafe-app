@@ -18,6 +18,7 @@ import {
   cardShadow,
 } from "@/components/kit";
 import { useCart } from "@/context/cart";
+import { useCafe } from "@/context/cafe";
 import { useCatalog } from "@/context/catalog";
 import { errorMessage } from "@/lib/api";
 import { taka } from "@/lib/format";
@@ -27,6 +28,7 @@ import { brand } from "@/theme";
 
 export default function BagRoute() {
   const { lines, count, subtotal, discount, total, promo, setQty, applyPromo, removePromo } = useCart();
+  const { selectedCafeId } = useCafe();
   const { item } = useCatalog();
   const [code, setCode] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function BagRoute() {
     if (!code.trim()) return;
     setApplying(true);
     try {
-      await applyPromo(code);
+      await applyPromo(code, selectedCafeId ?? undefined);
       setCode("");
       setPromoError(null);
     } catch (caught) {

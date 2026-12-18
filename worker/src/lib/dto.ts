@@ -29,8 +29,13 @@ export function toMenuDTO(row: MenuRow): MenuItemDTO {
   };
 }
 
-export function toAdminMenuDTO(row: MenuRow): AdminMenuItemDTO {
-  return { ...toMenuDTO(row), active: row.active === 1, sortOrder: row.sort_order };
+export function toAdminMenuDTO(row: MenuRow & { available?: number }): AdminMenuItemDTO {
+  return {
+    ...toMenuDTO(row),
+    active: row.active === 1,
+    sortOrder: row.sort_order,
+    available: (row.available ?? 1) === 1,
+  };
 }
 
 export function toTableDTO(row: TableRow): TableDTO {
@@ -46,7 +51,7 @@ export function toTableDTO(row: TableRow): TableDTO {
   };
 }
 
-export function toStaffDTO(row: UserRow): StaffMemberDTO {
+export function toStaffDTO(row: UserRow & { cafe_name?: string | null }): StaffMemberDTO {
   return {
     id: row.id,
     name: row.name,
@@ -54,5 +59,7 @@ export function toStaffDTO(row: UserRow): StaffMemberDTO {
     role: row.role as StaffMemberDTO["role"],
     active: row.active === 1,
     createdAt: row.created_at,
+    cafeId: row.cafe_id ?? null,
+    cafeName: row.cafe_name ?? null,
   };
 }

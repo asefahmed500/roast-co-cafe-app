@@ -68,10 +68,29 @@ export const staffMemberSchema = z.object({
   email: z.email("Enter a valid email").max(160).transform((value) => value.toLowerCase().trim()),
   password: z.string().min(8, "Use at least 8 characters").max(72),
   role: z.enum(["staff", "admin"]),
+  cafeId: z.string().max(80).nullable().optional(),
 });
 
 export const staffMemberUpdateSchema = z.object({
   active: z.boolean(),
+});
+
+export const availabilitySchema = z.object({
+  cafeId: z.string().min(1).max(80),
+  available: z.boolean(),
+});
+
+export const promoCreateSchema = z.object({
+  code: z.string().trim().min(2, "Enter a code").max(40).transform((value) => value.toUpperCase()),
+  percent: z.number().int().min(1, "1–100%").max(100, "1–100%"),
+  cafeId: z.string().max(80).nullable().optional(),
+  active: z.boolean().optional(),
+});
+
+export const promoUpdateSchema = z.object({
+  percent: z.number().int().min(1).max(100).optional(),
+  cafeId: z.string().max(80).nullable().optional(),
+  active: z.boolean().optional(),
 });
 
 export const menuItemSchema = z.object({

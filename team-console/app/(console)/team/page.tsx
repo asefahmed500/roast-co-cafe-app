@@ -37,13 +37,16 @@ import {
 } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useCafe } from "@/lib/cafe";
 import { shortDate } from "@/lib/format";
 import type { StaffMemberDTO } from "@/lib/types";
 
-const EMPTY_FORM = { name: "", email: "", password: "", role: "staff" };
+const EMPTY_FORM = { name: "", email: "", password: "", role: "staff", cafeId: "all" };
+const ALL_OUTLETS = "all";
 
 export default function TeamPage() {
   const { user } = useAuth();
+  const { cafes } = useCafe();
   const isAdmin = user?.role === "admin";
   const [members, setMembers] = useState<StaffMemberDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export default function TeamPage() {
         ...form,
         name: form.name.trim(),
         email: form.email.trim(),
+        cafeId: form.cafeId === ALL_OUTLETS ? null : form.cafeId,
       });
       toast.success(`${form.name.trim()} can now sign in`);
       setOpen(false);
@@ -167,6 +171,7 @@ export default function TeamPage() {
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Role</TableHead>
+                  <TableHead>Outlet</TableHead>
                   <TableHead>Joined</TableHead>
                   <TableHead className="text-right">Active</TableHead>
                 </TableRow>
@@ -187,6 +192,9 @@ export default function TeamPage() {
                       <Badge variant={member.role === "admin" ? "default" : "secondary"} className="capitalize">
                         {member.role}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {member.cafeName ?? "All outlets"}
                     </TableCell>
                     <TableCell className="text-muted-foreground">{shortDate(member.createdAt)}</TableCell>
                     <TableCell className="text-right">
@@ -264,6 +272,31 @@ export default function TeamPage() {
                   <SelectGroup>
                     <SelectItem value="staff">Staff (kitchen, floor, POS)</SelectItem>
                     <SelectItem value="admin">Admin (everything + menu &amp; team)</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="member-outlet">Outlet</FieldLabel>
+              <Select
+                value={form.cafeId}
+                onValueChange={(value) => setForm({ ...form, cafeId: value as string })}
+                items={[
+                  { value: ALL_OUTLETS, label: "All outlets" },
+                  ...cafes.map((cafe) => ({ value: cafe.id, label: cafe.name })),
+                ]}
+              >
+                <SelectTrigger id="member-outlet" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={ALL_OUTLETS}>All outlets</SelectItem>
+                    {cafes.map((cafe) => (
+                      <SelectItem key={cafe.id} value={cafe.id}>
+                        {cafe.name}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>

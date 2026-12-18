@@ -24,6 +24,7 @@ import adminMenuRoutes from "./routes/admin";
 import staffRoutes from "./routes/staff";
 import posRoutes from "./routes/pos";
 import teamRoutes from "./routes/team";
+import promoRoutes from "./routes/promos";
 
 const app = new Hono<AppEnv>();
 
@@ -170,13 +171,25 @@ app.post("/api/auth/logout", requireAuth, async (c) => {
 
 app.get("/api/menu", async (c) => {
   const category = c.req.query("category");
-  const rows = category
-    ? await all<MenuRow>(
-        c.env.DB,
-        "SELECT * FROM menu_items WHERE active = 1 AND category = ? ORDER BY sort_order",
-        [category],
-      )
-    : await all<MenuRow>(c.env.DB, "SELECT * FROM menu_items WHERE active = 1 ORDER BY sort_order");
+  const cafeId = c.req.query("cafeId");
+  const conditions = ["active = 1"];
+  const params: string[] = [];
+  if (category) {
+    conditions.push("category = ?");
+    params.push(category);
+  }
+  if (cafeId) {
+    // An outlet can mark an item unavailable ("86") without touching the menu.
+    conditions.push(
+      "id NOT IN (SELECT item_id FROM menu_availability WHERE cafe_id = ? AND available = 0)",
+    );
+    params.push(cafeId);
+  }
+  const rows = await all<MenuRow>(
+    c.env.DB,
+    `SELECT * FROM menu_items WHERE ${conditions.join(" AND ")} ORDER BY sort_order`,
+    params,
+  );
   return c.json<{ items: MenuItemDTO[] }>({ items: rows.map(toMenuDTO) });
 });
 
@@ -197,10 +210,12 @@ app.get("/api/cafes", async (c) => {
 });
 
 app.get("/api/promos/:code", async (c) => {
+  const cafeId = c.req.query("cafeId");
   const promo = await first<PromoDTO>(
     c.env.DB,
-    "SELECT code, percent FROM promos WHERE code = ? AND active = 1",
-    [c.req.param("code").toUpperCase()],
+    `SELECT code, percent, cafe_id AS cafeId FROM promos
+      WHERE code = ? AND active = 1 AND (cafe_id IS NULL OR cafe_id = ?)`,
+    [c.req.param("code").toUpperCase(), cafeId ?? ""],
   );
   if (!promo) throw errors.notFound("That promo code is not valid");
   return c.json<{ promo: PromoDTO }>({ promo });
@@ -324,6 +339,7 @@ app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
 
 app.route("/api/admin/menu", adminMenuRoutes);
 app.route("/api/admin/team", teamRoutes);
+app.route("/api/admin/promos", promoRoutes);
 app.route("/api/staff", staffRoutes);
 app.route("/api/pos", posRoutes);
 

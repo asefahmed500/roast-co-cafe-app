@@ -13,9 +13,11 @@ const team = new Hono<AppEnv>();
 team.use("*", requireAuth, requireRole("admin"));
 
 team.get("/", async (c) => {
-  const rows = await all<UserRow>(
+  const rows = await all<UserRow & { cafe_name: string | null }>(
     c.env.DB,
-    "SELECT * FROM users WHERE role IN ('staff', 'admin') ORDER BY created_at",
+    `SELECT u.*, c.name AS cafe_name FROM users u
+       LEFT JOIN cafes c ON c.id = u.cafe_id
+      WHERE u.role IN ('staff', 'admin') ORDER BY u.created_at`,
   );
   return c.json<{ members: StaffMemberDTO[] }>({ members: rows.map(toStaffDTO) });
 });
@@ -25,15 +27,31 @@ team.post("/", async (c) => {
   const email = input.email.toLowerCase().trim();
   const existing = await first<{ id: string }>(c.env.DB, "SELECT id FROM users WHERE email = ?", [email]);
   if (existing) throw errors.conflict("An account with this email already exists");
+  if (input.cafeId) {
+    const cafe = await first<{ id: string }>(c.env.DB, "SELECT id FROM cafes WHERE id = ?", [input.cafeId]);
+    if (!cafe) throw errors.badRequest("Unknown café", [{ path: "cafeId", message: "Unknown café" }]);
+  }
 
   const id = crypto.randomUUID();
   await run(
     c.env.DB,
-    `INSERT INTO users (id, email, name, password_hash, role, points, tier, coffee_stamps, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, 'Bronze', 0, ?)`,
-    [id, email, input.name, await hashPassword(input.password), input.role, new Date().toISOString()],
+    `INSERT INTO users (id, email, name, password_hash, role, points, tier, coffee_stamps, created_at, cafe_id)
+     VALUES (?, ?, ?, ?, ?, 0, 'Bronze', 0, ?, ?)`,
+    [
+      id,
+      email,
+      input.name,
+      await hashPassword(input.password),
+      input.role,
+      new Date().toISOString(),
+      input.cafeId ?? null,
+    ],
   );
-  const row = await first<UserRow>(c.env.DB, "SELECT * FROM users WHERE id = ?", [id]);
+  const row = await first<UserRow & { cafe_name: string | null }>(
+    c.env.DB,
+    `SELECT u.*, c.name AS cafe_name FROM users u LEFT JOIN cafes c ON c.id = u.cafe_id WHERE u.id = ?`,
+    [id],
+  );
   return c.json<{ member: StaffMemberDTO }>({ member: toStaffDTO(row!) }, 201);
 });
 
